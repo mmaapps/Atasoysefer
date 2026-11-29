@@ -341,9 +341,15 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
-        if (runAttemptCount >= 2) {
-            Notif.showSystem(applicationContext, "Yedekleme başarısız", e.message ?: "Bilinmeyen hata")
-            Result.failure()
+        if (runAttemptCount >= 1) {
+            // Kullaniciyi her 30 dk'da rahatsiz etmemek icin en fazla 6 saatte bir bildirim.
+            val sp = applicationContext.getSharedPreferences("atasoy_backup_notify", Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            if (now - sp.getLong("last", 0L) > 6 * 60 * 60 * 1000L) {
+                sp.edit().putLong("last", now).apply()
+                Notif.showSystem(applicationContext, "Yedekleme başarısız", e.message ?: "Bilinmeyen hata")
+            }
+            Result.success()
         } else {
             Result.retry()
         }
