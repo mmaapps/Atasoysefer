@@ -64,7 +64,6 @@ import com.atasoy.sefer.ui.SecondaryButton
 import com.atasoy.sefer.ui.StatTile
 import com.atasoy.sefer.ui.StatusPill
 import com.atasoy.sefer.ui.TextInputDialog
-import com.atasoy.sefer.ui.goTab
 import com.atasoy.sefer.ui.rememberNow
 import com.atasoy.sefer.ui.theme.C
 import kotlinx.coroutines.CancellationException
@@ -78,6 +77,13 @@ private data class ActiveHolder(val trip: com.atasoy.sefer.data.Trip?)
 fun ActiveTripScreen(nav: NavHostController) {
     val ctx = LocalContext.current
     val c = ctx.container
+    fun returnHome() {
+        nav.navigate(Routes.HOME) {
+            popUpTo(Routes.HOME) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
+
     val scope = rememberCoroutineScope()
     // null = henuz yuklenmedi (ilk karede "Aktif sefer yok" yanip sonmesin diye)
     val loaded by remember { c.trips.active.map { ActiveHolder(it) } }.collectAsStateWithLifecycle(null)
@@ -108,7 +114,7 @@ fun ActiveTripScreen(nav: NavHostController) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             EmptyState("Aktif sefer yok", "Ana sayfadan liman seçerek yeni sefer başlatın.")
-            BigButton("Ana sayfa", onClick = { nav.goTab(Routes.HOME) })
+            BigButton("Ana sayfa", onClick = { returnHome() })
         }
         return
     }
@@ -165,7 +171,7 @@ fun ActiveTripScreen(nav: NavHostController) {
         val fix = LocationHelper.currentFix(ctx, 8_000)
         val t = c.trips.finishTrip(EventSource.MANUEL, fix)
         ctx.toast("Sefer tamamlandı · ${t.ucretKurus?.let { Money.format(it) } ?: ""}")
-        nav.goTab(Routes.HOME)
+        returnHome()
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -367,7 +373,7 @@ fun ActiveTripScreen(nav: NavHostController) {
                 act {
                     c.trips.deleteTrip(trip.id)
                     ctx.toast("Sefer silindi.")
-                    nav.goTab(Routes.HOME)
+                    returnHome()
                 }
             },
             onDismiss = { confirmDelete = false },
@@ -382,7 +388,7 @@ fun ActiveTripScreen(nav: NavHostController) {
             onConfirm = {
                 act {
                     c.trips.cancelTrip()
-                    nav.goTab(Routes.HOME)
+                    returnHome()
                 }
             },
             onDismiss = { confirmCancel = false },
