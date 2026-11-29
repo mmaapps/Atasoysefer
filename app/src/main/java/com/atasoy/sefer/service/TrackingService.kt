@@ -370,8 +370,10 @@ class TrackingService : Service() {
                     Notif.showAlert(
                         this,
                         "✓ ${trip.hedefAdi}'a varıldı ${TrFormat.time(out.trip.varisZamani)}",
-                        "Varış saati ve konum kaydedildi.$learnText",
+                        "Varış saati ve konum kaydedildi.$learnText Yanlışsa \"Yanlış, geri al\"a basın.",
                         sound = s.sesliUyari,
+                        actionLabel = "Yanlış, geri al",
+                        actionName = NotificationActionReceiver.ACTION_UNDO,
                     )
                 } else if (suggestedKey != key) {
                     suggestedKey = key

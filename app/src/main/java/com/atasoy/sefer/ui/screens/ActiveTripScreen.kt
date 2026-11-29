@@ -349,8 +349,9 @@ fun ActiveTripScreen(nav: NavHostController) {
             "Geri al",
             onConfirm = {
                 act {
+                    // Once susturma (servis arada otomatik varis yapmasin), sonra geri al.
+                    c.prefs.undoSuppressTripId = trip.id
                     val t = c.trips.undoLastStep()
-                    c.prefs.undoSuppressTripId = t.id
                     ctx.toast(if (t.durum == TripStatus.YOLDA) "Varış geri alındı. Sefer yolda." else "Çıkış geri alındı. Sefer limanda.")
                 }
             },

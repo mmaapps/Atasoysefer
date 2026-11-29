@@ -126,6 +126,17 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     }
                     ACTION_LEAVE -> repo.markLeftPort(EventSource.BILDIRIM, LiveLocation.lastFix.value)
                     ACTION_FINISH -> repo.finishTrip(EventSource.BILDIRIM, LiveLocation.lastFix.value)
+                    ACTION_UNDO -> {
+                        val t = repo.getActive()
+                        if (t != null && t.durum == com.atasoy.sefer.domain.TripStatus.LIMANDA) {
+                            app.container.prefs.undoSuppressTripId = t.id
+                            repo.undoLastStep()
+                            Notif.cancel(app, Notif.ID_ARRIVAL)
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(app, "Varış geri alındı. Sefer yolda.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
                 }
                 Notif.cancel(app, Notif.ID_SUGGEST)
             } catch (e: TripException) {
@@ -142,6 +153,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_ARRIVE = "com.atasoy.sefer.ARRIVE"
         const val ACTION_LEAVE = "com.atasoy.sefer.LEAVE"
         const val ACTION_FINISH = "com.atasoy.sefer.FINISH"
+        const val ACTION_UNDO = "com.atasoy.sefer.UNDO_ARRIVAL"
     }
 }
 

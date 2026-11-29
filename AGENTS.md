@@ -9,11 +9,24 @@
 - Room `version = 1`. Şema değişirse **Migration yaz**; `fallbackToDestructiveMigration` YASAK (veri kaybı).
   Yedek biçimi (`backup/BackupManager.kt`, `FORMAT`) değişirse geri uyumluluğu koru.
 - Derleme: yerelde Android SDK yoksa GitHub Actions derleyicidir. Push → `gh run list -R mmaapps/atasoysefer`
-  → `gh run view <id> -R mmaapps/atasoysefer --log-failed`.
-- CI (`.github/workflows/android.yml`): her zaman `assembleDebug` + `testDebugUnitTest`; `KEYSTORE_BASE64` secret'ı
-  varsa imzalı `assembleRelease` + `v1.0.<run_number>` GitHub Release (uygulama bundan otomatik güncellenir).
-  `versionCode = GITHUB_RUN_NUMBER`. Release imzası yalnızca `KEYSTORE_PATH/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD`
-  ortam değişkenleri varsa yapılandırılır.
+  → `gh run view <id> -R mmaapps/atasoysefer --log-failed`. `gh release` GraphQL kullanır; engelliyse
+  `gh api repos/mmaapps/Atasoysefer/releases/latest` (REST) kullanın.
+- **Çalışma akışı:** her işi ayrı bir dalda yapın (her dal push'unda CI debug + imzasız release + test çalıştırır,
+  Release OLUŞTURMAZ). Dal yeşil olunca `main`'e fast-forward birleştirip bir kez push edin → tek Release.
+- **Sürümleme:** `version.properties` → `VERSION_NAME` (ör. 1.0.0) = versionName; `versionCode = GITHUB_RUN_NUMBER`.
+  `main` + `KEYSTORE_BASE64` secret'ı → imzalı APK, etiket `v<VERSION_NAME>` (varsa `v<VERSION_NAME>-b<run>`),
+  başlık "Atasoy Sefer <VERSION_NAME> (kararlı)", dosya `AtasoySefer-<VERSION_NAME>.apk`, açıklamada
+  `versionCode: <run>` satırı (güncelleyici bunu okur: `update/ReleaseVersion.kt`, birim testli). Bu satırı kaldırmayın.
+  Release imzası yalnızca `KEYSTORE_PATH/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD` ortam değişkenleri varsa yapılandırılır.
+- **Yedek:** `backup/BackupManager.kt` tek dosya `Belgeler/AtasoySefer/yedek/AtasoySefer_yedek.zip` üzerine yazar
+  (30 dk'lık `Work.BACKUP_PERIODIC` + `Work.scheduleBackupSoon` debounce). Geri yükleme ve yedek aynı Mutex'i kullanır.
+- **Çökme kaydı:** `core/CrashLog.kt` (varsayılan istisna işleyicisi + `CrashLog.handler(...)` coroutine işleyicisi).
+  Yeni arka plan kapsamı açarsanız `CrashLog.handler("ad")` ekleyin. Kayıtlar: Ayarlar › Hata kayıtları.
+- **Servis başlatma:** yalnızca `ServiceStarter.start` üzerinden (izin + ön plan/arka plan kontrolü yapar, istisna atmaz).
+  `TrackingService` içinde `startForeground` başarısızsa `stopSelf`'ten önce mutlaka yedek `startForeground` çağrılır.
+- Aktif sefer düzeltmeleri: `TripRepository.undoLastStep()` (LIMANDA→YOLDA, DONUSTE→LIMANDA; `EventType.GERI_ALINDI`),
+  `cancelTrip()`, `deleteTrip()` (yumuşak silme + dönem yeniden hesaplama). `Prefs.undoSuppressTripId` otomatik
+  algılamayı geçici susturur.
 - Debug yapı `applicationIdSuffix = ".debug"` ve otomatik güncelleme kapalı (`BuildConfig.AUTO_UPDATE`).
 - R8/minify kapalı (bilerek). Kullanıcı arayüzü metinleri Türkçe.
 - Sonraki işler: README › "Sonraki adımlar".
