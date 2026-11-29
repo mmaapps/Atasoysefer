@@ -83,7 +83,7 @@ fun OsmRouteMap(
             controller.setCenter(GeoPoint(41.0, 28.3)) // Marmara
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             // Koyu temaya uyum: karolari ters renkli goster
-            overlayManager.tilesOverlay.setColorFilter(TilesOverlay.INVERTED_COLORS)
+            overlayManager.tilesOverlay.setColorFilter(TilesOverlay.INVERT_COLORS)
         }
     }
     DisposableEffect(lifecycle) {
