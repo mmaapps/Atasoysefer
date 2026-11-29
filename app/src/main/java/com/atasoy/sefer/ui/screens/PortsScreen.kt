@@ -59,6 +59,8 @@ fun PortsScreen(nav: NavHostController) {
     var edit by remember { mutableStateOf<Port?>(null) }
     var adding by remember { mutableStateOf(false) }
     var resetPort by remember { mutableStateOf<Port?>(null) }
+    var deletePort by remember { mutableStateOf<Port?>(null) }
+    val ctx = LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Limanlar") { nav.popBackStack() }
@@ -70,7 +72,7 @@ fun PortsScreen(nav: NavHostController) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Limanların konumu ilk \"VARDIM\" ile öğrenilir ve her varışta hassaslaşır. Dokunarak adını değiştirin, gizleyin veya konumu sıfırlayın.",
+                "Limanların konumu ilk \"VARDIM\" ile öğrenilir ve her varışta hassaslaşır. Dokunarak adını değiştirin, gizleyin, öğrenilen konumu silin veya sonradan eklediğiniz bir limanı silin.",
                 color = C.Muted, fontSize = 13.sp,
             )
             ports.forEachIndexed { i, p ->
@@ -121,17 +123,37 @@ fun PortsScreen(nav: NavHostController) {
             },
             onToggleHidden = { scope.launch { c.ports.setHidden(p.id, !p.gizli) } },
             onReset = { resetPort = p },
+            onDelete = { deletePort = p },
         )
     }
     if (adding) {
         PortEditDialog(null, onDismiss = { adding = false }, onSave = { ad, alt, region ->
             scope.launch { c.ports.add(ad, region, alt) }
-        }, onToggleHidden = {}, onReset = {})
+        }, onToggleHidden = {}, onReset = {}, onDelete = {})
+    }
+    deletePort?.let { p ->
+        ConfirmDialog(
+            "Bu kaydı silmek istiyor musun? Geri alınamaz.",
+            "${p.ad} liman listesinden silinir. Eski seferler adıyla birlikte kalır.",
+            "Sil",
+            onConfirm = {
+                scope.launch {
+                    val ok = try {
+                        c.ports.delete(p.id)
+                    } catch (e: Exception) {
+                        false
+                    }
+                    ctx.toast(if (ok) "${p.ad} silindi." else "Silinemedi (aktif seferin hedefi olabilir).")
+                }
+            },
+            onDismiss = { deletePort = null },
+            destructive = true,
+        )
     }
     resetPort?.let { p ->
         ConfirmDialog(
             "${p.ad} konumu sıfırlansın mı?",
-            "Öğrenilen konum silinir. Bir sonraki \"VARDIM\" ile yeniden öğrenilir.",
+            "Öğrenilen konum silinir (geri alınamaz). Bir sonraki \"VARDIM\" ile yeniden öğrenilir.",
             "Sıfırla",
             onConfirm = { scope.launch { c.ports.resetLocation(p.id) } },
             onDismiss = { resetPort = null },
@@ -147,6 +169,7 @@ private fun PortEditDialog(
     onSave: (String, String?, PortRegion) -> Unit,
     onToggleHidden: () -> Unit,
     onReset: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var ad by remember { mutableStateOf(port?.ad ?: "") }
@@ -176,7 +199,13 @@ private fun PortEditDialog(
                         TextButton(onClick = {
                             onReset()
                             onDismiss()
-                        }) { Text("Öğrenilen konumu sıfırla", color = C.Red) }
+                        }) { Text("Öğrenilen konumu sil / sıfırla", color = C.Red) }
+                    }
+                    if (!port.varsayilan) {
+                        TextButton(onClick = {
+                            onDelete()
+                            onDismiss()
+                        }) { Text("Bu limanı sil", color = C.Red) }
                     }
                 }
             }

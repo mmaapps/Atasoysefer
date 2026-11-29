@@ -175,17 +175,30 @@ fun EarningsScreen() {
     if (showPayment) {
         PaymentDialog(today, onDismiss = { showPayment = false }) { kurus, date, note ->
             scope.launch {
-                c.earnings.addPayment(kurus, date, note)
-                ctx.toast("Ödeme kaydedildi: ${Money.format(kurus)}")
+                try {
+                    c.earnings.addPayment(kurus, date, note)
+                    ctx.toast("Ödeme kaydedildi: ${Money.format(kurus)}")
+                } catch (e: Exception) {
+                    ctx.toast("Ödeme kaydedilemedi: ${e.message}")
+                }
             }
         }
     }
     deletePayment?.let { p ->
         ConfirmDialog(
-            "Ödeme silinsin mi?",
-            "${TrFormat.date(p.zaman)} · ${Money.format(p.tutarKurus)}",
+            "Bu kaydı silmek istiyor musun? Geri alınamaz.",
+            "Ödeme: ${TrFormat.date(p.zaman)} · ${Money.format(p.tutarKurus)}${p.aciklama?.let { " · $it" } ?: ""}\nKalan alacak yeniden hesaplanır.",
             "Sil",
-            onConfirm = { scope.launch { c.earnings.deletePayment(p.id) } },
+            onConfirm = {
+                scope.launch {
+                    try {
+                        c.earnings.deletePayment(p.id)
+                        ctx.toast("Ödeme silindi.")
+                    } catch (e: Exception) {
+                        ctx.toast("Silinemedi: ${e.message}")
+                    }
+                }
+            },
             onDismiss = { deletePayment = null },
             destructive = true,
         )

@@ -1,5 +1,6 @@
 package com.atasoy.sefer.report
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -11,6 +12,8 @@ class PdfKit(
     private val doc: PdfDocument,
     private val totalPages: Int,
     private val footer: String,
+    /** Renkli uygulama logosu (her sayfa basliginda). */
+    val logo: Bitmap? = null,
 ) {
     val w = 595
     val h = 842
@@ -45,6 +48,8 @@ class PdfKit(
     val fill = Paint().apply { style = Paint.Style.FILL }
 
     companion object {
+        const val WEBSITE = "www.atasoyyazilim.com"
+
         fun paint(size: Float, bold: Boolean = false, color: Int = 0xFF111418.toInt()): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             this.color = color
@@ -62,13 +67,25 @@ class PdfKit(
         onNewPage?.invoke()
     }
 
+    private val webPaint = paint(8.5f, bold = true, color = 0xFF8A5A00.toInt())
+
     fun finishPage() {
         val p = page ?: return
-        val txt = if (totalPages > 0) "Sayfa $pageNo / $totalPages · $footer" else "Sayfa $pageNo · $footer"
+        // Alt bilgi: solda olusturma bilgisi, ortada web adresi, sagda sayfa numarasi (her sayfada).
+        val pageTxt = if (totalPages > 0) "Sayfa $pageNo / $totalPages" else "Sayfa $pageNo"
         canvas.drawLine(m, h - m - 12f, w - m, h - m - 12f, line)
-        canvas.drawText(txt, m, h - m, small)
+        canvas.drawText(ellipsize(footer, small, contentWidth / 2 - 70f), m, h - m, small)
+        val web = WEBSITE
+        canvas.drawText(web, (w - webPaint.measureText(web)) / 2f, h - m, webPaint)
+        textRight(pageTxt, w - m, h - m, small)
         doc.finishPage(p)
         page = null
+    }
+
+    /** Logoyu (varsa) [left],[top] noktasina [size] boyutunda cizer. */
+    fun drawLogo(left: Float, top: Float, size: Float) {
+        val b = logo ?: return
+        canvas.drawBitmap(b, null, RectF(left, top, left + size, top + size), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
     }
 
     /** [height] kadar yer yoksa yeni sayfaya gecer. */

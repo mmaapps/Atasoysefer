@@ -84,6 +84,32 @@ class PortRepository(private val db: AppDatabase, private val settings: Settings
         dao.update(p.copy(merkezLat = null, merkezLng = null, ornekSayisi = 0))
     }
 
+    /**
+     * Yanlis varis geri alindiginda o seferin liman ornegi gecersiz sayilir ve merkez yeniden hesaplanir.
+     * Gecerli ornek kalmazsa liman konumu "ogrenilmedi" durumuna doner.
+     */
+    suspend fun forgetTripSample(portId: Long, tripId: Long) = db.withTransaction {
+        val p = dao.get(portId) ?: return@withTransaction
+        dao.invalidateTripSamples(portId, tripId)
+        val samples = dao.validSamples(portId, PortLearner.MAX_SAMPLES)
+        val c = PortLearner.centroid(samples.map { LearnSample(it.lat, it.lng, it.dogrulukM) })
+        val count = dao.validSampleCount(portId)
+        dao.update(
+            if (c == null) p.copy(merkezLat = null, merkezLng = null, ornekSayisi = 0)
+            else p.copy(merkezLat = c.first, merkezLng = c.second, ornekSayisi = count),
+        )
+    }
+
+    /** Kullanicinin ekledigi limani siler (varsayilan limanlar silinmez, gizlenir). Aktif sefer hedefiyse silinmez. */
+    suspend fun delete(id: Long): Boolean = db.withTransaction {
+        val p = dao.get(id) ?: return@withTransaction false
+        if (p.varsayilan) return@withTransaction false
+        if (db.tripDao().activeCountForPort(id) > 0) return@withTransaction false
+        dao.deleteSamples(id)
+        dao.deletePort(id)
+        true
+    }
+
     suspend fun radiusFor(p: Port): Int = p.yaricapM ?: settings.get().varsayilanYaricapM
 
     /** Varis konumunu limana ornek olarak ekler; ilk ornekse liman konumu ogrenilir. */

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -7,6 +9,14 @@ plugins {
 }
 
 val runNumber: Int = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toIntOrNull() ?: 1
+
+// Kararli surum adi version.properties dosyasindan okunur (VERSION_NAME=1.0.0).
+// versionCode = GitHub Actions calisma numarasi (her derlemede artar, guncelleme karsilastirmasi bununla yapilir).
+val versionProps = Properties().apply {
+    val f = rootProject.file("version.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val appVersionName: String = versionProps.getProperty("VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() } ?: "1.0.0"
 
 // Imza bilgileri yalnizca ortam degiskenleri varsa kullanilir (CI release). Yoksa release imzasiz kalir,
 // assembleDebug her zaman calisir.
@@ -26,7 +36,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = runNumber
-        versionName = "1.0.$runNumber"
+        versionName = appVersionName
         buildConfigField("String", "UPDATE_REPO", "\"mmaapps/atasoysefer\"")
     }
 
@@ -85,6 +95,7 @@ ksp {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

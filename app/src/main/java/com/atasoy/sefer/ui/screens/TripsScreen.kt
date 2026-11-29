@@ -1,7 +1,9 @@
 package com.atasoy.sefer.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,11 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -71,25 +78,36 @@ import com.atasoy.sefer.ui.theme.C
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TripsScreen(nav: NavHostController) {
-    val c = LocalContext.current.container
+    val ctx = LocalContext.current
+    val c = ctx.container
+    val scope = rememberCoroutineScope()
     val trips by remember { c.trips.history(1000) }.collectAsStateWithLifecycle(emptyList())
     val settings by c.settings.settings.collectAsStateWithLifecycle(AppSettings())
-    val grouped = trips.groupBy { WorkDay.dateOf(it.baslangicZamani, settings.gunBaslangicSaati) }
+    val grouped = remember(trips, settings.gunBaslangicSaati) {
+        trips.groupBy { WorkDay.dateOf(it.baslangicZamani, settings.gunBaslangicSaati) }
+    }
+    var menuFor by remember { mutableStateOf<Trip?>(null) }
+    var deleteFor by remember { mutableStateOf<Trip?>(null) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { ScreenTitle("Seferler") }
+        item(key = "title") { ScreenTitle("Seferler") }
         if (trips.isEmpty()) {
-            item {
+            item(key = "empty") {
                 Column {
                     Spacer(Modifier.height(40.dp))
                     EmptyState("Henüz sefer yok", "Ana sayfadan bir liman seçerek ilk seferinizi başlatın.")
                 }
+            }
+        } else {
+            item(key = "hint") {
+                Text("Silmek için kaydı sola kaydırın veya basılı tutun.", color = C.Muted, fontSize = 12.sp)
             }
         }
         grouped.forEach { (day, list) ->
@@ -101,19 +119,92 @@ fun TripsScreen(nav: NavHostController) {
                     Text("$n sefer · ${Money.format(total)}", color = C.Muted, fontSize = 12.sp)
                 }
             }
-            items(list, key = { it.id }) { t -> TripRow(t) { nav.navigate(if (t.durum.isActive) Routes.ACTIVE else Routes.trip(t.id)) } }
+            items(list, key = { "t${it.id}" }) { t ->
+                val dismiss = rememberSwipeToDismissBoxState(
+                    confirmValueChange = { v ->
+                        if (v == SwipeToDismissBoxValue.EndToStart) deleteFor = t
+                        false // satir yerine geri doner; silme onay diyalogundan sonra yapilir
+                    },
+                )
+                SwipeToDismissBox(
+                    state = dismiss,
+                    enableDismissFromStartToEnd = false,
+                    backgroundContent = {
+                        Row(
+                            Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(C.RedBg)
+                                .padding(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Sil", color = C.Red, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Filled.Delete, null, tint = C.Red)
+                        }
+                    },
+                ) {
+                    TripRow(
+                        t,
+                        onClick = { nav.navigate(if (t.durum.isActive) Routes.ACTIVE else Routes.trip(t.id)) { launchSingleTop = true } },
+                        onLongClick = { menuFor = t },
+                    )
+                }
+            }
         }
+    }
+
+    menuFor?.let { t ->
+        AlertDialog(
+            onDismissRequest = { menuFor = null },
+            containerColor = C.Surface,
+            title = { Text(t.hedefAdi) },
+            text = { Text("${TrFormat.dateTime(t.baslangicZamani)} · ${t.durum.label}", color = C.Muted) },
+            confirmButton = {
+                TextButton(onClick = {
+                    menuFor = null
+                    deleteFor = t
+                }) { Text("Sil", color = C.Red, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    menuFor = null
+                    nav.navigate(if (t.durum.isActive) Routes.ACTIVE else Routes.trip(t.id)) { launchSingleTop = true }
+                }) { Text("Aç", color = C.Amber) }
+            },
+        )
+    }
+    deleteFor?.let { t ->
+        ConfirmDialog(
+            "Bu kaydı silmek istiyor musun? Geri alınamaz.",
+            "${t.hedefAdi} · ${TrFormat.dateTime(t.baslangicZamani)}\nAynı dönemdeki seferlerin ücret sırası yeniden hesaplanır.",
+            "Sil",
+            onConfirm = {
+                scope.launch {
+                    try {
+                        c.trips.deleteTrip(t.id)
+                        ctx.toast("Sefer silindi.")
+                    } catch (e: Exception) {
+                        ctx.toast("Silinemedi: ${e.message}")
+                    }
+                }
+            },
+            onDismiss = { deleteFor = null },
+            destructive = true,
+        )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TripRow(t: Trip, onClick: () -> Unit) {
+private fun TripRow(t: Trip, onClick: () -> Unit, onLongClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(C.Surface)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -270,13 +361,18 @@ fun TripDetailScreen(id: Long, nav: NavHostController) {
         }
         if (confirmDelete) {
             ConfirmDialog(
-                "Sefer silinsin mi?",
+                "Bu kaydı silmek istiyor musun? Geri alınamaz.",
                 "Sefer listeden kaldırılır ve aynı dönemdeki seferlerin ücret sırası yeniden hesaplanır.",
                 "Sil",
                 onConfirm = {
                     scope.launch {
-                        c.trips.deleteTrip(t.id)
-                        nav.popBackStack()
+                        try {
+                            c.trips.deleteTrip(t.id)
+                            ctx.toast("Sefer silindi.")
+                            nav.popBackStack()
+                        } catch (e: Exception) {
+                            ctx.toast("Silinemedi: ${e.message}")
+                        }
                     }
                 },
                 onDismiss = { confirmDelete = false },
@@ -297,6 +393,7 @@ private fun eventLabel(t: EventType): String = when (t) {
     EventType.SERVIS_KESINTISI -> "Kayıt kesintisi"
     EventType.BILGI_DEGISTI -> "Bilgi düzenlendi"
     EventType.UCRET_DEGISTIRILDI -> "Ücret değiştirildi"
+    EventType.GERI_ALINDI -> "Son adım geri alındı"
 }
 
 @Composable

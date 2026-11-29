@@ -13,6 +13,7 @@ import android.os.Looper
 import androidx.core.app.ServiceCompat
 import com.atasoy.sefer.container
 import com.atasoy.sefer.core.AppLog
+import com.atasoy.sefer.core.CrashLog
 import com.atasoy.sefer.core.TrFormat
 import com.atasoy.sefer.data.AppSettings
 import com.atasoy.sefer.data.LearnResult
@@ -34,7 +35,10 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -50,9 +54,11 @@ import kotlinx.coroutines.withContext
  */
 class TrackingService : Service() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Servis kapsami: yakalanmayan hata servisi/uygulamayi cokertmez, kaydedilir. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CrashLog.handler("TrackingService"))
     private val fixes = Channel<GeoFix>(Channel.UNLIMITED)
-    private var started = false
+    @Volatile private var mainJob: Job? = null
+    @Volatile private var lastStartId = 0
 
     private var fused: FusedLocationProviderClient? = null
     private var fusedCallback: LocationCallback? = null
@@ -74,32 +80,69 @@ class TrackingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        Notif.createChannels(this)
+        Notif.ensureChannels(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
+        // startForegroundService sozlesmesi: her baslatmada 5 sn icinde startForeground cagrilmali.
         if (!goForeground()) {
-            stopSelf()
+            stopTracking()
             return START_NOT_STICKY
         }
-        if (!started) {
-            started = true
+        if (mainJob?.isActive != true) {
             serviceStartAt = System.currentTimeMillis()
             LiveLocation.serviceRunning.value = true
-            scope.launch { runMain() }
+            mainJob = scope.launch {
+                try {
+                    runMain()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    CrashLog.recordNonFatal("TrackingService.runMain", e)
+                }
+            }
         }
         return START_STICKY
     }
 
-    private fun goForeground(): Boolean = try {
-        val n = Notif.trackingNotification(this, currentTrip, estimate, warningText())
-        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
-        ServiceCompat.startForeground(this, Notif.ID_TRACKING, n, type)
-        true
-    } catch (e: Exception) {
-        AppLog.w(TAG, "startForeground basarisiz", e)
-        Notif.showRestartNeeded(this)
-        false
+    /**
+     * On plana gecis. Android 14+'da konum izni yokken / arka planda "Her zaman" izni olmadan type=location
+     * SecurityException verir. Bu durumda sozlesmeyi bozmamak (cokmemek) icin kisa sureli (shortService)
+     * on plana gecilip hemen durdurulur.
+     */
+    private fun goForeground(): Boolean {
+        val n = try {
+            Notif.trackingNotification(this, currentTrip, estimate, warningText())
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Bildirim olusturulamadi", e)
+            return false
+        }
+        try {
+            val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+            ServiceCompat.startForeground(this, Notif.ID_TRACKING, n, type)
+            return true
+        } catch (e: Exception) {
+            AppLog.w(TAG, "startForeground(location) basarisiz", e)
+        }
+        // Yedek: sozlesmeyi yerine getir, sonra dur.
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                ServiceCompat.startForeground(this, Notif.ID_TRACKING, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+            } else {
+                startForeground(Notif.ID_TRACKING, n)
+            }
+        } catch (e: Exception) {
+            AppLog.w(TAG, "Yedek startForeground da basarisiz", e)
+        }
+        if (!LocationHelper.hasAnyLocation(this)) Notif.showPermissionNeeded(this) else Notif.showRestartNeeded(this)
+        return false
+    }
+
+    /** Android 14+: shortService zaman asimi (normalde hic gelmez, yedek yolda hemen duruyoruz). */
+    override fun onTimeout(startId: Int) {
+        AppLog.w(TAG, "onTimeout")
+        stopTracking()
     }
 
     private fun warningText(): String? = when {
@@ -123,68 +166,95 @@ class TrackingService : Service() {
         val last = c.db.locationDao().last(trip.id)
         val gapMin = last?.let { (System.currentTimeMillis() - it.zaman) / 60_000 } ?: 0
         if (last != null && gapMin >= 5) {
-            c.trips.recordOutage(trip.id, gapMin)
+            try {
+                c.trips.recordOutage(trip.id, gapMin)
+            } catch (e: Exception) {
+                AppLog.w(TAG, "recordOutage", e)
+            }
             AppLog.w(TAG, "Servis kesintisi: $gapMin dk")
         }
-        estimate = c.trips.estimate(trip)?.kurus
+        estimate = safeEstimate(trip)
         updateNotification()
 
         withContext(Dispatchers.Main) { startLocationUpdates() }
 
-        scope.launch {
-            c.trips.active.collect { t ->
-                if (t == null) {
-                    stopTracking()
-                } else {
-                    val changed = currentTrip?.durum != t.durum || currentTrip?.id != t.id
-                    currentTrip = t
-                    if (changed) {
-                        estimate = c.trips.estimate(t)?.kurus
-                        updateNotification()
+        coroutineScope {
+            launch {
+                c.trips.active.collect { t ->
+                    if (t == null) {
+                        stopTracking()
+                    } else {
+                        val changed = currentTrip?.durum != t.durum || currentTrip?.id != t.id
+                        currentTrip = t
+                        if (changed) {
+                            estimate = safeEstimate(t)
+                            updateNotification()
+                        }
                     }
                 }
             }
-        }
-        scope.launch { c.settings.settings.collect { settings = it } }
-        scope.launch {
-            for (fix in fixes) {
-                try {
-                    process(fix)
-                } catch (e: Exception) {
-                    AppLog.w(TAG, "process hata", e)
+            launch { c.settings.settings.collect { settings = it } }
+            launch {
+                for (fix in fixes) {
+                    try {
+                        process(fix)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLog.w(TAG, "process hata", e)
+                    }
                 }
             }
-        }
-        // Kalp atisi + bildirim guncelleme + GPS yedegi
-        scope.launch {
-            while (true) {
-                delay(30_000)
-                c.prefs.lastHeartbeat = System.currentTimeMillis()
-                LiveLocation.gpsEnabled.value = LocationHelper.gpsEnabled(this@TrackingService)
-                updateNotification()
-                val now = System.currentTimeMillis()
-                val since = if (lastFixAt == 0L) now - serviceStartAt else now - lastFixAt
-                if (since > 120_000 && gpsListener == null && LiveLocation.gpsEnabled.value) {
-                    AppLog.w(TAG, "120 sn konum yok: platform GPS yedegi aciliyor")
-                    withContext(Dispatchers.Main) { startPlatformGps() }
+            // Kalp atisi + bildirim guncelleme + GPS yedegi
+            launch {
+                while (true) {
+                    delay(30_000)
+                    try {
+                        c.prefs.lastHeartbeat = System.currentTimeMillis()
+                        LiveLocation.gpsEnabled.value = LocationHelper.gpsEnabled(this@TrackingService)
+                        updateNotification()
+                        val now = System.currentTimeMillis()
+                        val since = if (lastFixAt == 0L) now - serviceStartAt else now - lastFixAt
+                        if (since > 120_000 && gpsListener == null && LiveLocation.gpsEnabled.value) {
+                            AppLog.w(TAG, "120 sn konum yok: platform GPS yedegi aciliyor")
+                            withContext(Dispatchers.Main) { startPlatformGps() }
+                        }
+                        // Izin sefer sirasinda verildiyse konum guncellemelerini simdi baslat.
+                        if (fusedCallback == null && gpsListener == null && LocationHelper.hasAnyLocation(this@TrackingService)) {
+                            withContext(Dispatchers.Main) { startLocationUpdates() }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLog.w(TAG, "kalp atisi", e)
+                    }
                 }
             }
         }
     }
 
+    private suspend fun safeEstimate(t: Trip): Long? = try {
+        container.trips.estimate(t)?.kurus
+    } catch (e: Exception) {
+        AppLog.w(TAG, "estimate", e)
+        null
+    }
+
     private fun updateNotification() {
+        if (mainJob == null) return
         try {
             val n = Notif.trackingNotification(this, currentTrip, estimate, warningText())
             if (Notif.canPost(this)) {
                 androidx.core.app.NotificationManagerCompat.from(this).notify(Notif.ID_TRACKING, n)
             }
-        } catch (e: SecurityException) {
+        } catch (e: Exception) {
             AppLog.w(TAG, "bildirim", e)
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun startLocationUpdates() {
+        if (fusedCallback != null || gpsListener != null) return
         if (!LocationHelper.hasAnyLocation(this)) {
             AppLog.w(TAG, "Konum izni yok")
             return
@@ -204,6 +274,15 @@ class TrackingService : Service() {
                     }
                 }
                 client.requestLocationUpdates(req, cb, Looper.getMainLooper())
+                    .addOnFailureListener { e ->
+                        AppLog.w(TAG, "Fused konum istegi reddedildi, platform GPS'e geciliyor", e)
+                        try {
+                            client.removeLocationUpdates(cb)
+                        } catch (_: Exception) {
+                        }
+                        if (fusedCallback === cb) fusedCallback = null
+                        startPlatformGps()
+                    }
                 fused = client
                 fusedCallback = cb
                 return
@@ -271,6 +350,17 @@ class TrackingService : Service() {
             detectorKey = key
         }
         val s = settings
+        // "Yanlis varis/cikis - geri al" sonrasi: kullanici alandan cikana (veya alana girene) kadar otomatik algilama yok.
+        val prefs = c.prefs
+        if (prefs.undoSuppressTripId == trip.id) {
+            val d = com.atasoy.sefer.domain.GeoMath.distanceM(lat, lng, fix.lat, fix.lng)
+            val release = when (trip.durum) {
+                TripStatus.YOLDA -> d > radius + 150.0 && fix.accuracyM <= 50f
+                TripStatus.LIMANDA -> d <= radius && fix.accuracyM <= 50f
+                else -> true
+            }
+            if (release) prefs.undoSuppressTripId = 0L else return
+        }
         when (trip.durum) {
             TripStatus.YOLDA -> {
                 val first = arrival.onFix(fix, lat, lng, radius) ?: return
@@ -312,7 +402,7 @@ class TrackingService : Service() {
         }
     }
 
-    private fun stopTracking() {
+    private fun removeLocationUpdates() {
         try {
             fusedCallback?.let { fused?.removeLocationUpdates(it) }
         } catch (_: Exception) {
@@ -323,12 +413,25 @@ class TrackingService : Service() {
         }
         fusedCallback = null
         gpsListener = null
+    }
+
+    @Synchronized
+    private fun stopTracking() {
+        // Konum dinleyicileri ana is parcaciginda eklendi; kaldirma her is parcacigindan guvenli.
+        removeLocationUpdates()
         LiveLocation.serviceRunning.value = false
+        val job = mainJob
+        mainJob = null
         try {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) {
         }
-        stopSelf()
+        // Yalnizca son baslatma istegi islendiyse dur (yeni bir startForegroundService bekliyorsa durmayiz).
+        try {
+            stopSelfResult(lastStartId)
+        } catch (_: Exception) {
+        }
+        job?.cancel()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -339,11 +442,7 @@ class TrackingService : Service() {
 
     override fun onDestroy() {
         LiveLocation.serviceRunning.value = false
-        try {
-            fusedCallback?.let { fused?.removeLocationUpdates(it) }
-            gpsListener?.let { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(it) }
-        } catch (_: Exception) {
-        }
+        removeLocationUpdates()
         scope.cancel()
         super.onDestroy()
     }

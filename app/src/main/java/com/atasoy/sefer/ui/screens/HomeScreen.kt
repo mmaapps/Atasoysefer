@@ -98,8 +98,13 @@ fun HomeScreen(nav: NavHostController) {
                 val fix = LiveLocation.lastFix.value?.takeIf { System.currentTimeMillis() - it.time < 60_000 }
                 c.trips.startTrip(r.portId, r.ad, r.desc, r.save, fix)
                 nav.navigate(Routes.ACTIVE) { launchSingleTop = true }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: TripException) {
                 ctx.toast(e.message ?: "Hata")
+            } catch (e: Exception) {
+                com.atasoy.sefer.core.AppLog.w("Home", "Sefer baslatilamadi", e)
+                ctx.toast("Sefer başlatılamadı: ${e.message ?: e.javaClass.simpleName}", true)
             }
         }
     }

@@ -1,9 +1,12 @@
 package com.atasoy.sefer
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Bundle
 import com.atasoy.sefer.backup.BackupManager
 import com.atasoy.sefer.core.AppLog
+import com.atasoy.sefer.core.CrashLog
 import com.atasoy.sefer.core.Prefs
 import com.atasoy.sefer.data.AppDatabase
 import com.atasoy.sefer.data.EarningsRepository
@@ -22,20 +25,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** Basit elle DI: tum bagimliliklar burada bir kez olusturulur. */
 class AppContainer(val app: Context) {
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Uygulama kapsamı: yakalanmayan hatalar kaydedilir, uygulama çökmez. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CrashLog.handler("appScope"))
     val prefs = Prefs(app)
     val db: AppDatabase = AppDatabase.build(app)
     val settings = SettingsRepository(db)
     val ports = PortRepository(db, settings)
     val tariffs = TariffRepository(db, settings)
-    val earnings = EarningsRepository(db)
+    val earnings = EarningsRepository(db) { Work.scheduleBackupSoon(app) }
     val trips = TripRepository(
         db, ports, tariffs, settings,
         object : TripRepository.Hooks {
@@ -49,6 +49,32 @@ class AppContainer(val app: Context) {
     val reports = ReportManager(app, this)
 }
 
+/** Uygulamanin on planda (gorunur Activity) olup olmadigi. Arka plandan FGS baslatma kararinda kullanilir. */
+object AppVisibility {
+    @Volatile var startedActivities = 0
+        private set
+
+    val isForeground: Boolean get() = startedActivities > 0
+
+    internal fun register(app: Application) {
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                startedActivities++
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                startedActivities = (startedActivities - 1).coerceAtLeast(0)
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+    }
+}
+
 class AtasoySeferApp : Application() {
     lateinit var container: AppContainer
         private set
@@ -56,26 +82,22 @@ class AtasoySeferApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppLog.init(this)
-        installCrashHandler()
+        CrashLog.install(this)
+        AppVisibility.register(this)
         container = AppContainer(this)
-        Notif.createChannels(this)
-        MapSetup.init(this)
-        Work.scheduleAll(this)
-        // Kurtarma: aktif sefer varsa takip servisi yeniden baslatilir.
-        container.appScope.launch { ServiceStarter.ensureRunning(this@AtasoySeferApp) }
-    }
-
-    private fun installCrashHandler() {
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            try {
-                val dir = File(filesDir, "logs").apply { mkdirs() }
-                val name = "crash-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()) + ".txt"
-                File(dir, name).writeText(android.util.Log.getStackTraceString(e))
-            } catch (_: Exception) {
-            }
-            previous?.uncaughtException(t, e)
+        try {
+            Notif.createChannels(this)
+        } catch (e: Exception) {
+            AppLog.w("App", "Bildirim kanallari", e)
         }
+        MapSetup.init(this)
+        try {
+            Work.scheduleAll(this)
+        } catch (e: Exception) {
+            AppLog.w("App", "WorkManager", e)
+        }
+        // Kurtarma: aktif sefer varsa takip servisi yeniden baslatilir (arka planda yalnizca izin verilen durumda).
+        container.appScope.launch { ServiceStarter.ensureRunning(this@AtasoySeferApp) }
     }
 }
 

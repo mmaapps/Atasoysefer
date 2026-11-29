@@ -167,9 +167,8 @@ fun ReportsScreen() {
         }
 
         // Yedek bilgisi
-        val lastBackup = remember(backupTick) { c.prefs.lastBackupTime }
-        val lastName = remember(backupTick) { c.prefs.lastBackupName }
-        val lastErr = remember(backupTick) { c.prefs.lastBackupError }
+        val lastBackup by c.backup.lastBackup.collectAsStateWithLifecycle()
+        val lastErr by c.backup.lastError.collectAsStateWithLifecycle()
         Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Filled.Backup, null, tint = C.Green)
@@ -178,9 +177,8 @@ fun ReportsScreen() {
                         if (lastBackup > 0) "Son yedek: ${TrFormat.dateTime(lastBackup)}" else "Henüz yedek alınmadı",
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Text("Belgeler/AtasoySefer · uygulama silinse de kalır", color = C.Muted, fontSize = 12.sp)
+                    Text("30 dakikada bir otomatik · ${com.atasoy.sefer.backup.BackupManager.DISPLAY_PATH}", color = C.Muted, fontSize = 12.sp)
                     lastErr?.let { Text("Son hata: $it", color = C.Red, fontSize = 12.sp) }
-                    if (lastName != null && lastErr == null) Text(lastName, color = C.Muted, fontSize = 11.sp)
                 }
             }
             SecondaryButton(if (busy == "b") "Yedekleniyor…" else "Şimdi yedekle", {
@@ -188,8 +186,8 @@ fun ReportsScreen() {
                     busy = "b"
                     scope.launch {
                         try {
-                            val p = c.backup.backupNow()
-                            ctx.toast("Yedek alındı: $p")
+                            c.backup.backupNow()
+                            ctx.toast("Yedek alındı.")
                         } catch (e: Exception) {
                             ctx.toast("Yedek alınamadı: ${e.message}", true)
                         } finally {

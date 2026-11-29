@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.atasoy.sefer.container
+import com.atasoy.sefer.core.AppLog
 import com.atasoy.sefer.core.Money
 import com.atasoy.sefer.core.TrFormat
 import com.atasoy.sefer.data.AppSettings
@@ -65,15 +67,20 @@ import com.atasoy.sefer.ui.TextInputDialog
 import com.atasoy.sefer.ui.goTab
 import com.atasoy.sefer.ui.rememberNow
 import com.atasoy.sefer.ui.theme.C
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
+
+private data class ActiveHolder(val trip: com.atasoy.sefer.data.Trip?)
 
 @Composable
 fun ActiveTripScreen(nav: NavHostController) {
     val ctx = LocalContext.current
     val c = ctx.container
     val scope = rememberCoroutineScope()
-    val active by c.trips.active.collectAsStateWithLifecycle(null)
+    // null = henuz yuklenmedi (ilk karede "Aktif sefer yok" yanip sonmesin diye)
+    val loaded by remember { c.trips.active.map { ActiveHolder(it) } }.collectAsStateWithLifecycle(null)
     val settings by c.settings.settings.collectAsStateWithLifecycle(AppSettings())
     val period by c.tariffs.current.collectAsStateWithLifecycle(null)
     val live by LiveLocation.lastFix.collectAsStateWithLifecycle()
@@ -81,10 +88,17 @@ fun ActiveTripScreen(nav: NavHostController) {
     var busy by remember { mutableStateOf(false) }
     var confirmFinishNoArrival by remember { mutableStateOf(false) }
     var confirmCancel by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmUndo by remember { mutableStateOf(false) }
     var editContainer by remember { mutableStateOf(false) }
     var editNote by remember { mutableStateOf(false) }
 
-    val trip = active
+    val holder = loaded
+    if (holder == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = C.Amber) }
+        return
+    }
+    val trip = holder.trip
     if (trip == null) {
         Column(
             Modifier
@@ -100,8 +114,22 @@ fun ActiveTripScreen(nav: NavHostController) {
     }
 
     val points by remember(trip.id) { c.trips.points(trip.id) }.collectAsStateWithLifecycle(emptyList())
-    val port by produceState<Port?>(null, trip.portId, trip.durum) { value = trip.portId?.let { c.ports.get(it) } }
-    val estimate by produceState<NextPrice?>(null, trip.id, trip.durum) { value = c.trips.estimate(trip) }
+    val port by produceState<Port?>(null, trip.portId, trip.durum) {
+        value = try {
+            trip.portId?.let { c.ports.get(it) }
+        } catch (e: Exception) {
+            AppLog.w("ActiveTrip", "port", e)
+            null
+        }
+    }
+    val estimate by produceState<NextPrice?>(null, trip.id, trip.durum) {
+        value = try {
+            c.trips.estimate(trip)
+        } catch (e: Exception) {
+            AppLog.w("ActiveTrip", "estimate", e)
+            null
+        }
+    }
 
     fun act(block: suspend () -> Unit) {
         if (busy) return
@@ -109,10 +137,13 @@ fun ActiveTripScreen(nav: NavHostController) {
         scope.launch {
             try {
                 block()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: TripException) {
                 ctx.toast(e.message ?: "Hata")
             } catch (e: Exception) {
-                ctx.toast("Hata: ${e.message}")
+                AppLog.w("ActiveTrip", "islem hatasi", e)
+                ctx.toast("İşlem yapılamadı: ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 busy = false
             }
@@ -144,15 +175,21 @@ fun ActiveTripScreen(nav: NavHostController) {
                 .fillMaxWidth()
                 .height(300.dp),
         ) {
-            val geo = points.map { GeoPoint(it.lat, it.lng) }
+            val geo = remember(points) { points.map { GeoPoint(it.lat, it.lng) } }
             val markers = buildList {
-                if (trip.baslangicLat != null && trip.baslangicLng != null) add(MapMarker(trip.baslangicLat, trip.baslangicLng, "Çıkış", 0xFF3DDC97.toInt()))
-                if (trip.varisLat != null && trip.varisLng != null) add(MapMarker(trip.varisLat, trip.varisLng, "Varış", 0xFF4EA8FF.toInt()))
+                val sLat = trip.baslangicLat
+                val sLng = trip.baslangicLng
+                if (sLat != null && sLng != null) add(MapMarker(sLat, sLng, "Çıkış", 0xFF3DDC97.toInt()))
+                val vLat = trip.varisLat
+                val vLng = trip.varisLng
+                if (vLat != null && vLng != null) add(MapMarker(vLat, vLng, "Varış", 0xFF4EA8FF.toInt()))
                 live?.let { add(MapMarker(it.lat, it.lng, "Şu an", 0xFFFFB020.toInt())) }
             }
             val p = port
-            val circles = if (p != null && p.learned) {
-                listOf(MapCircle(p.merkezLat!!, p.merkezLng!!, (p.yaricapM ?: settings.varsayilanYaricapM).toDouble(), 0xFF4EA8FF.toInt()))
+            val pLat = p?.merkezLat
+            val pLng = p?.merkezLng
+            val circles = if (p != null && pLat != null && pLng != null) {
+                listOf(MapCircle(pLat, pLng, (p.yaricapM ?: settings.varsayilanYaricapM).toDouble(), 0xFF4EA8FF.toInt()))
             } else {
                 emptyList()
             }
@@ -258,9 +295,32 @@ fun ActiveTripScreen(nav: NavHostController) {
                 }
                 else -> Unit
             }
-            if (trip.durum == TripStatus.YOLDA) {
-                TextButton(onClick = { confirmCancel = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text("Yanlışlıkla başlattım, iptal et", color = C.Red)
+            // Yanlis kayitlari duzeltme
+            when (trip.durum) {
+                TripStatus.LIMANDA -> SecondaryButton(
+                    "Yanlış varış — geri al",
+                    { confirmUndo = true },
+                    Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    color = C.Amber,
+                    icon = Icons.AutoMirrored.Filled.Undo,
+                )
+                TripStatus.DONUSTE -> SecondaryButton(
+                    "Yanlış çıkış — geri al",
+                    { confirmUndo = true },
+                    Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    color = C.Amber,
+                    icon = Icons.AutoMirrored.Filled.Undo,
+                )
+                else -> Unit
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { confirmCancel = true }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                    Text("Seferi iptal et", color = C.Red)
+                }
+                TextButton(onClick = { confirmDelete = true }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                    Text("Seferi sil", color = C.Red)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -274,6 +334,43 @@ fun ActiveTripScreen(nav: NavHostController) {
             "Bitir",
             onConfirm = { finish() },
             onDismiss = { confirmFinishNoArrival = false },
+        )
+    }
+    if (confirmUndo) {
+        val undoText = if (trip.durum == TripStatus.LIMANDA) {
+            "Varış kaydı silinir ve sefer tekrar \"Yolda\" olur. Bu varıştan öğrenilen liman konumu da geri alınır. " +
+                "Siz liman alanından çıkana kadar otomatik varış çalışmaz."
+        } else {
+            "Limandan çıkış kaydı silinir ve sefer tekrar \"Limanda\" olur."
+        }
+        ConfirmDialog(
+            if (trip.durum == TripStatus.LIMANDA) "Yanlış varış geri alınsın mı?" else "Yanlış çıkış geri alınsın mı?",
+            undoText,
+            "Geri al",
+            onConfirm = {
+                act {
+                    val t = c.trips.undoLastStep()
+                    c.prefs.undoSuppressTripId = t.id
+                    ctx.toast(if (t.durum == TripStatus.YOLDA) "Varış geri alındı. Sefer yolda." else "Çıkış geri alındı. Sefer limanda.")
+                }
+            },
+            onDismiss = { confirmUndo = false },
+        )
+    }
+    if (confirmDelete) {
+        ConfirmDialog(
+            "Bu kaydı silmek istiyor musun? Geri alınamaz.",
+            "Aktif sefer tamamen silinir; listede görünmez ve ücrete dahil edilmez.",
+            "Sil",
+            onConfirm = {
+                act {
+                    c.trips.deleteTrip(trip.id)
+                    ctx.toast("Sefer silindi.")
+                    nav.goTab(Routes.HOME)
+                }
+            },
+            onDismiss = { confirmDelete = false },
+            destructive = true,
         )
     }
     if (confirmCancel) {
@@ -293,12 +390,12 @@ fun ActiveTripScreen(nav: NavHostController) {
     }
     if (editContainer) {
         TextInputDialog("Konteyner no", "ör. MSKU1234567", trip.konteynerNo ?: "", onDismiss = { editContainer = false }) { v ->
-            scope.launch { c.trips.updateInfo(trip.id, v, trip.notMetni) }
+            act { c.trips.updateInfo(trip.id, v, trip.notMetni) }
         }
     }
     if (editNote) {
         TextInputDialog("Not / masraf notu", "Not", trip.notMetni ?: "", onDismiss = { editNote = false }) { v ->
-            scope.launch { c.trips.updateInfo(trip.id, trip.konteynerNo, v) }
+            act { c.trips.updateInfo(trip.id, trip.konteynerNo, v) }
         }
     }
 }

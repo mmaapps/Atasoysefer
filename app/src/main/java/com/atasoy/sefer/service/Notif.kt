@@ -35,12 +35,25 @@ object Notif {
     const val ID_SYSTEM = 1004
     const val ID_UPDATE = 1005
     const val ID_RESTART = 1006
+    const val ID_PERMISSION = 1007
 
     const val EXTRA_OPEN = "open"
     const val OPEN_ACTIVE = "active"
     const val OPEN_UPDATE = "update"
+    const val OPEN_PERMISSIONS = "permissions"
 
     private const val AMBER = 0xFFFFB020.toInt()
+
+    @Volatile private var channelsReady = false
+
+    /** Kanallari bir kez olusturur (her bildirimden once guvenle cagrilabilir). */
+    fun ensureChannels(ctx: Context) {
+        if (channelsReady) return
+        try {
+            createChannels(ctx)
+        } catch (_: Exception) {
+        }
+    }
 
     fun createChannels(ctx: Context) {
         if (Build.VERSION.SDK_INT < 26) return
@@ -67,6 +80,7 @@ object Notif {
         )
         nm.createNotificationChannel(NotificationChannel(CH_SYSTEM, "Sistem", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CH_UPDATE, "Güncellemeler", NotificationManager.IMPORTANCE_DEFAULT))
+        channelsReady = true
     }
 
     fun canPost(ctx: Context): Boolean =
@@ -89,6 +103,7 @@ object Notif {
     }
 
     fun trackingNotification(ctx: Context, trip: Trip?, estimateKurus: Long?, warning: String?): Notification {
+        ensureChannels(ctx)
         val b = NotificationCompat.Builder(ctx, CH_ACTIVE)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(AMBER)
@@ -140,13 +155,39 @@ object Notif {
         if (!canPost(ctx)) return
         try {
             NotificationManagerCompat.from(ctx).notify(id, n)
-        } catch (_: SecurityException) {
+        } catch (e: Exception) {
+            com.atasoy.sefer.core.AppLog.w("Notif", "Bildirim gosterilemedi", e)
         }
     }
 
-    fun cancel(ctx: Context, id: Int) = NotificationManagerCompat.from(ctx).cancel(id)
+    fun cancel(ctx: Context, id: Int) {
+        try {
+            NotificationManagerCompat.from(ctx).cancel(id)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Konum izni yokken sefer kaydi yalnizca saatlerle surer; kullanicidan izin istenir. */
+    fun showPermissionNeeded(ctx: Context) {
+        ensureChannels(ctx)
+        val n = NotificationCompat.Builder(ctx, CH_ALERT)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(AMBER)
+            .setContentTitle("Konum izni gerekli")
+            .setContentText("Sefer saatleri kaydediliyor ama rota ve otomatik varış için konum izni verin.")
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("Sefer saatleri kaydediliyor ama rota, km ve otomatik varış için konum izni gerekli. İzin vermek için dokunun."),
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent(ctx, OPEN_PERMISSIONS, 6))
+            .build()
+        post(ctx, ID_PERMISSION, n)
+    }
 
     fun showAlert(ctx: Context, title: String, text: String, sound: Boolean, actionLabel: String? = null, actionName: String? = null) {
+        ensureChannels(ctx)
         val b = NotificationCompat.Builder(ctx, CH_ALERT)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(AMBER)
@@ -163,6 +204,7 @@ object Notif {
     }
 
     fun showSystem(ctx: Context, title: String, text: String) {
+        ensureChannels(ctx)
         val n = NotificationCompat.Builder(ctx, CH_SYSTEM)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(AMBER)
@@ -176,6 +218,7 @@ object Notif {
     }
 
     fun showRestartNeeded(ctx: Context) {
+        ensureChannels(ctx)
         val n = NotificationCompat.Builder(ctx, CH_ALERT)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(AMBER)
@@ -189,6 +232,7 @@ object Notif {
     }
 
     fun showUpdate(ctx: Context, versionName: String) {
+        ensureChannels(ctx)
         val n = NotificationCompat.Builder(ctx, CH_UPDATE)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(AMBER)

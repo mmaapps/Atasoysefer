@@ -62,7 +62,12 @@ object LocationHelper {
 
     private suspend fun <T> Task<T>.awaitOrNull(): T? = suspendCancellableCoroutine { cont ->
         addOnCompleteListener { t ->
-            if (cont.isActive) cont.resume(if (t.isSuccessful) t.result else null)
+            val r = try {
+                if (t.isSuccessful) t.result else null
+            } catch (_: Exception) {
+                null
+            }
+            if (cont.isActive) cont.resume(r)
         }
     }
 
@@ -84,7 +89,7 @@ object LocationHelper {
                 }
                 if (loc == null) cts.cancel()
                 if (loc != null) return loc.toFix()
-                val last = client.lastLocation.awaitOrNull()
+                val last = withTimeoutOrNull(3_000) { client.lastLocation.awaitOrNull() }
                 if (last != null && now - last.time < 120_000) return last.toFix()
             }
             val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -93,6 +98,8 @@ object LocationHelper {
                 .filter { now - it.time < 120_000 }
             return candidates.minByOrNull { it.accuracy }?.toFix()
                 ?: LiveLocation.lastFix.value?.takeIf { now - it.time < 300_000 }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w("Location", "currentFix hata", e)
             return LiveLocation.lastFix.value

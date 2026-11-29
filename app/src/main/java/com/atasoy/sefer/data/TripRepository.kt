@@ -195,6 +195,59 @@ class TripRepository(
         return trip
     }
 
+    /**
+     * Aktif seferde son adimi geri alir: LIMANDA -> YOLDA ("Yanlis varis") veya DONUSTE -> LIMANDA ("Yanlis cikis").
+     * Varis geri alinirsa o varistan ogrenilen liman ornegi de gecersiz sayilir. Dondurulen: [geri alinan durum].
+     */
+    suspend fun undoLastStep(): Trip {
+        var forgetPort: Long? = null
+        val trip = mutex.withLock {
+            db.withTransaction {
+                val t = tripDao.getActive() ?: throw TripException("Aktif sefer yok.")
+                val now = System.currentTimeMillis()
+                val u = when (t.durum) {
+                    TripStatus.LIMANDA -> t.copy(
+                        durum = TripStatus.YOLDA,
+                        varisZamani = null,
+                        varisLat = null,
+                        varisLng = null,
+                        varisKaynagi = null,
+                        gidisMesafeM = t.gidisMesafeM + t.limanIciMesafeM,
+                        limanIciMesafeM = 0.0,
+                        guncelleme = now,
+                    )
+                    TripStatus.DONUSTE -> t.copy(
+                        durum = TripStatus.LIMANDA,
+                        limanCikisZamani = null,
+                        limanCikisLat = null,
+                        limanCikisLng = null,
+                        limanIciMesafeM = t.limanIciMesafeM + t.donusMesafeM,
+                        donusMesafeM = 0.0,
+                        guncelleme = now,
+                    )
+                    else -> throw TripException("Geri alınacak adım yok.")
+                }
+                tripDao.update(u)
+                if (t.durum == TripStatus.LIMANDA) {
+                    t.varisZamani?.let { db.locationDao().setPhaseFrom(t.id, it, TripPhase.GIDIS.name) }
+                    forgetPort = t.portId
+                } else {
+                    t.limanCikisZamani?.let { db.locationDao().setPhaseFrom(t.id, it, TripPhase.LIMAN.name) }
+                }
+                event(u, EventType.GERI_ALINDI, t.durum, EventSource.MANUEL, null, "${t.durum.name}->${u.durum.name}")
+                u
+            }
+        }
+        forgetPort?.let { pid ->
+            try {
+                ports.forgetTripSample(pid, trip.id)
+            } catch (_: Exception) {
+            }
+        }
+        hooks.onTripChanged(trip)
+        return trip
+    }
+
     /** Yanlislikla baslatilan seferi iptal eder (ucrete dahil degil). */
     suspend fun cancelTrip(): Trip {
         val trip = mutex.withLock {

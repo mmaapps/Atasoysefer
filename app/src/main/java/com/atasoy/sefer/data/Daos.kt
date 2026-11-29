@@ -51,6 +51,15 @@ interface PortDao {
     @Query("DELETE FROM port_samples WHERE portId = :portId")
     suspend fun deleteSamples(portId: Long)
 
+    @Query("UPDATE port_samples SET gecerli = 0 WHERE portId = :portId AND tripId = :tripId")
+    suspend fun invalidateTripSamples(portId: Long, tripId: Long)
+
+    @Query("SELECT COUNT(*) FROM port_samples WHERE portId = :portId AND gecerli = 1")
+    suspend fun validSampleCount(portId: Long): Int
+
+    @Query("DELETE FROM ports WHERE id = :id")
+    suspend fun deletePort(id: Long)
+
     @Query("SELECT * FROM port_samples ORDER BY id")
     suspend fun allSamples(): List<PortSample>
 
@@ -112,6 +121,9 @@ interface TripDao {
     @Query("SELECT COALESCE(SUM(ucretKurus), 0) FROM trips WHERE $COUNTED AND baslangicZamani < :before")
     suspend fun earningsBefore(before: Long): Long
 
+    @Query("SELECT COUNT(*) FROM trips WHERE portId = :portId AND durum IN $ACTIVE AND silindi = 0")
+    suspend fun activeCountForPort(portId: Long): Int
+
     @Query("SELECT * FROM trips WHERE durum = 'TAMAMLANDI' AND silindi = 0 ORDER BY baslangicZamani, id")
     suspend fun allCompleted(): List<Trip>
 
@@ -147,6 +159,16 @@ interface LocationDao {
 
     @Query("SELECT COUNT(*) FROM location_points")
     suspend fun count(): Long
+
+    @Query("SELECT COALESCE(MAX(id), 0) FROM location_points")
+    suspend fun maxId(): Long
+
+    @Query("SELECT * FROM location_points WHERE id > :afterId AND id <= :maxId ORDER BY id LIMIT :limit")
+    suspend fun pageUpTo(afterId: Long, maxId: Long, limit: Int): List<LocationPoint>
+
+    /** Geri alma: [from] anindan sonraki noktalarin fazini degistirir (faz = TripPhase.name). */
+    @Query("UPDATE location_points SET faz = :faz WHERE tripId = :tripId AND zaman >= :from")
+    suspend fun setPhaseFrom(tripId: Long, from: Long, faz: String)
 
     @Query("DELETE FROM location_points")
     suspend fun clear()

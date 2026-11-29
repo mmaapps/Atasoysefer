@@ -40,6 +40,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("notifiedUpdateRun", 0)
         set(v) = sp.edit().putInt("notifiedUpdateRun", v).apply()
 
+    /** "Yanlis varis/cikis - geri al" yapilan sefer: otomatik algilama gecici olarak susturulur. 0 = yok. */
+    var undoSuppressTripId: Long
+        get() = sp.getLong("undoSuppressTripId", 0L)
+        set(v) = sp.edit().putLong("undoSuppressTripId", v).apply()
+
     var oemGuideSeen: Boolean
         get() = sp.getBoolean("oemGuideSeen", false)
         set(v) = sp.edit().putBoolean("oemGuideSeen", v).apply()

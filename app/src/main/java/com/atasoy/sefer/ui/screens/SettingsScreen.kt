@@ -99,7 +99,13 @@ fun SettingsScreen(nav: NavHostController) {
     }
 
     fun save(f: (AppSettings) -> AppSettings) {
-        scope.launch { c.settings.update(f) }
+        scope.launch {
+            try {
+                c.settings.update(f)
+            } catch (e: Exception) {
+                ctx.toast("Kaydedilemedi: ${e.message}")
+            }
+        }
     }
 
     Column(
@@ -155,19 +161,26 @@ fun SettingsScreen(nav: NavHostController) {
         }
 
         SectionLabel("Yedekleme")
-        val lastBackup = remember(tick) { c.prefs.lastBackupTime }
+        val lastBackup by c.backup.lastBackup.collectAsStateWithLifecycle()
+        val lastErr by c.backup.lastError.collectAsStateWithLifecycle()
         Card {
             Text(
                 if (lastBackup > 0) "Son yedek: ${TrFormat.dateTime(lastBackup)}" else "Henüz yedek alınmadı",
                 fontWeight = FontWeight.SemiBold,
             )
-            Text("Her gün otomatik yedek: Belgeler/AtasoySefer/yedekler (uygulama silinse de kalır).", color = C.Muted, fontSize = 12.sp)
+            Text(
+                "Her 30 dakikada bir ve her sefer/ödeme değişikliğinden sonra otomatik yedek. Hep aynı dosyanın üzerine yazılır: " +
+                    "${com.atasoy.sefer.backup.BackupManager.DISPLAY_PATH} (uygulama silinse de kalır).",
+                color = C.Muted, fontSize = 12.sp,
+            )
+            lastErr?.let { Text("Son yedek hatası: $it", color = C.Red, fontSize = 12.sp) }
             SecondaryButton(if (busy == "b") "Yedekleniyor…" else "Şimdi yedekle", {
                 if (busy == null) {
                     busy = "b"
                     scope.launch {
                         try {
-                            ctx.toast("Yedek alındı: ${c.backup.backupNow()}")
+                            c.backup.backupNow()
+                            ctx.toast("Yedek alındı: ${com.atasoy.sefer.backup.BackupManager.DISPLAY_PATH}")
                         } catch (e: Exception) {
                             ctx.toast("Yedek alınamadı: ${e.message}", true)
                         } finally {
@@ -197,9 +210,16 @@ fun SettingsScreen(nav: NavHostController) {
             }, Modifier.fillMaxWidth(), enabled = busy == null, color = C.Amber)
         }
 
+        SectionLabel("Hata kayıtları")
+        Card(padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+            InfoRow("Hata kayıtları", "Görüntüle / paylaş / sil", onClick = { nav.navigate(Routes.LOGS) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.Muted)
+            }
+        }
+
         SectionLabel("Sürüm ve güncelleme")
         Card {
-            InfoRow("Sürüm", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            InfoRow("Sürüm", "${BuildConfig.VERSION_NAME} (kod ${BuildConfig.VERSION_CODE})")
             if (!BuildConfig.AUTO_UPDATE) {
                 Text("Bu bir test (debug) sürümüdür; otomatik güncelleme yalnızca imzalı sürümde çalışır. İmzalı sürüm ayrı uygulama olarak kurulur, verileri yedekle → geri yükle ile taşıyın.", color = C.Muted, fontSize = 12.sp)
             }
@@ -214,9 +234,13 @@ fun SettingsScreen(nav: NavHostController) {
     when (dlg) {
         Dlg.TARIFF -> TariffDialog(tariff, onDismiss = { dlg = Dlg.NONE }) { tiers, period, past ->
             scope.launch {
-                val from = c.tariffs.save(tiers, period, past)
-                c.trips.recalcFrom(from)
-                ctx.toast(if (past) "Tarife tüm seferlere uygulandı." else "Yeni tarife bugünden itibaren geçerli.")
+                try {
+                    val from = c.tariffs.save(tiers, period, past)
+                    c.trips.recalcFrom(from)
+                    ctx.toast(if (past) "Tarife tüm seferlere uygulandı." else "Yeni tarife bugünden itibaren geçerli.")
+                } catch (e: Exception) {
+                    ctx.toast("Tarife kaydedilemedi: ${e.message}")
+                }
             }
         }
         Dlg.DAYSTART -> ChoiceDialog("Gün başlangıç saati", (0..8).map { "%02d:00".format(it) }, s.gunBaslangicSaati, { dlg = Dlg.NONE }) { i ->

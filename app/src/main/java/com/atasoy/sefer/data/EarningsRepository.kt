@@ -31,7 +31,7 @@ data class PeriodSummary(
     val totalWaitMs: Long get() = trips.sumOf { it.beklemeMs ?: 0L }
 }
 
-class EarningsRepository(private val db: AppDatabase) {
+class EarningsRepository(private val db: AppDatabase, private val onChanged: () -> Unit = {}) {
 
     fun range(start: LocalDate, endExclusive: LocalDate, dayStartHour: Int): Pair<Long, Long> =
         WorkDay.startOf(start, dayStartHour) to WorkDay.startOf(endExclusive, dayStartHour)
@@ -97,7 +97,11 @@ class EarningsRepository(private val db: AppDatabase) {
         db.paymentDao().insert(
             Payment(tutarKurus = kurus, zaman = zaman, aciklama = aciklama?.trim()?.ifBlank { null }, olusturma = System.currentTimeMillis()),
         )
+        onChanged()
     }
 
-    suspend fun deletePayment(id: Long) = db.paymentDao().delete(id)
+    suspend fun deletePayment(id: Long) {
+        db.paymentDao().delete(id)
+        onChanged()
+    }
 }

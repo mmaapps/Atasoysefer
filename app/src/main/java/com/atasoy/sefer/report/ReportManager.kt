@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -16,7 +18,9 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.atasoy.sefer.R
 import com.atasoy.sefer.AppContainer
 import com.atasoy.sefer.core.AppLog
 import com.atasoy.sefer.core.Money
@@ -49,17 +53,51 @@ class ReportManager(private val ctx: Context, private val c: AppContainer) {
 
     private fun footer(): String = "Atasoy Sefer · oluşturma: ${TrFormat.dateTime(System.currentTimeMillis())}"
 
+    @Volatile private var logoCache: Bitmap? = null
+
+    /**
+     * Renkli uygulama logosu: uyarlanabilir simgenin arka plan + on plan vektorleri bir bitmap'e cizilir
+     * (gorunen 72dp alan, yuvarlatilmis kare). Hata olursa null (PDF logosuz devam eder).
+     */
+    private fun logo(): Bitmap? {
+        logoCache?.let { return it }
+        return try {
+            val size = 192
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(bmp)
+            val clip = Path().apply {
+                addRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), size * 0.22f, size * 0.22f, Path.Direction.CW)
+            }
+            cv.clipPath(clip)
+            // 108dp tuvalin ortadaki 72dp'si gorunur: kenarlardan 18dp tasir.
+            val scale = size / 72f
+            val l = (-18 * scale).toInt()
+            val r = (90 * scale).toInt()
+            for (id in intArrayOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground)) {
+                val d = ContextCompat.getDrawable(ctx, id) ?: continue
+                d.setBounds(l, l, r, r)
+                d.draw(cv)
+            }
+            logoCache = bmp
+            bmp
+        } catch (e: Exception) {
+            AppLog.w("Report", "Logo cizilemedi", e)
+            null
+        }
+    }
+
     /** Iki gecisli cizim: ilk geciste sayfa sayisi bulunur, ikincide "Sayfa x / n" yazilir. */
     private fun render(name: String, draw: (PdfKit) -> Unit): File {
+        val lg = logo()
         val dry = PdfDocument()
-        val k0 = PdfKit(dry, 0, footer())
+        val k0 = PdfKit(dry, 0, footer(), lg)
         draw(k0)
         k0.finish()
         val total = k0.pageNo
         dry.close()
 
         val doc = PdfDocument()
-        val k = PdfKit(doc, total, footer())
+        val k = PdfKit(doc, total, footer(), lg)
         draw(k)
         k.finish()
         val dir = File(ctx.cacheDir, "reports").apply { mkdirs() }
@@ -83,7 +121,13 @@ class ReportManager(private val ctx: Context, private val c: AppContainer) {
         k.ensure(80f)
         k.y += 20f
         k.canvas.drawText(title, k.m, k.y, k.title)
-        k.textRight("Atasoy Sefer", k.w - k.m, k.y, k.accent)
+        // Sag ust: renkli logo + "Atasoy Sefer"
+        val brand = "Atasoy Sefer"
+        val brandW = k.accent.measureText(brand)
+        val logoSize = 26f
+        k.textRight(brand, k.w - k.m, k.y - 2f, k.accent)
+        k.drawLogo(k.w - k.m - brandW - 6f - logoSize, k.y - logoSize + 4f, logoSize)
+        k.textRight(PdfKit.WEBSITE, k.w - k.m, k.y + 9f, k.small)
         k.y += 16f
         k.canvas.drawText(subtitle, k.m, k.y, k.body)
         k.y += 10f

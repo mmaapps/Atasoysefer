@@ -29,6 +29,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.atasoy.sefer.container
+import com.atasoy.sefer.core.CrashLog
+import com.atasoy.sefer.ui.screens.CrashLogsScreen
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontWeight
 import com.atasoy.sefer.service.Notif
 import com.atasoy.sefer.ui.screens.ActiveTripScreen
 import com.atasoy.sefer.ui.screens.EarningsScreen
@@ -51,6 +58,7 @@ object Routes {
     const val ACTIVE = "active"
     const val PORTS = "ports"
     const val PERMISSIONS = "permissions"
+    const val LOGS = "logs"
     const val TRIP = "trip/{id}"
     fun trip(id: Long) = "trip/$id"
 }
@@ -87,6 +95,7 @@ fun AppNav(openRequest: String?, onOpenConsumed: () -> Unit) {
             when (openRequest) {
                 Notif.OPEN_ACTIVE -> nav.navigate(Routes.ACTIVE) { launchSingleTop = true }
                 Notif.OPEN_UPDATE -> nav.goTab(Routes.SETTINGS)
+                Notif.OPEN_PERMISSIONS -> nav.navigate(Routes.PERMISSIONS) { launchSingleTop = true }
             }
             onOpenConsumed()
         }
@@ -131,9 +140,58 @@ fun AppNav(openRequest: String?, onOpenConsumed: () -> Unit) {
             composable(Routes.SETTINGS) { SettingsScreen(nav) }
             composable(Routes.ACTIVE) { ActiveTripScreen(nav) }
             composable(Routes.PORTS) { PortsScreen(nav) }
+            composable(Routes.LOGS) { CrashLogsScreen(nav) }
             composable(Routes.TRIP, arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
                 TripDetailScreen(e.arguments?.getLong("id") ?: 0L, nav)
             }
         }
+    }
+
+    // Bir onceki calismada cokme olduysa bir kez sorulur.
+    var crash by remember { mutableStateOf(CrashLog.pendingCrash(ctx)) }
+    crash?.let { f ->
+        AlertDialog(
+            onDismissRequest = {
+                CrashLog.clearPending(ctx)
+                crash = null
+            },
+            containerColor = C.Surface,
+            title = { Text("Uygulama beklenmedik şekilde kapandı") },
+            text = {
+                Text(
+                    "Özür dileriz. Hata kaydı tutuldu. Sorunun çözülmesi için hata raporunu paylaşabilirsiniz " +
+                        "(WhatsApp, e-posta). Sefer kayıtlarınız korunur.",
+                    color = C.Muted,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    shareCrashText(ctx, f)
+                    CrashLog.clearPending(ctx)
+                    crash = null
+                }) { Text("Hata raporunu paylaş", color = C.Amber, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    CrashLog.clearPending(ctx)
+                    crash = null
+                }) { Text("Kapat", color = C.Muted) }
+            },
+        )
+    }
+}
+
+/** Cokme raporunu duz metin olarak paylasir. */
+fun shareCrashText(ctx: android.content.Context, f: java.io.File) {
+    try {
+        val text = f.readText().take(60_000)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "Atasoy Sefer hata raporu ${f.nameWithoutExtension}")
+            putExtra(android.content.Intent.EXTRA_TEXT, text)
+        }
+        ctx.startActivity(android.content.Intent.createChooser(send, "Hata raporunu paylaş"))
+    } catch (e: Exception) {
+        com.atasoy.sefer.core.AppLog.w("Crash", "Paylasilamadi", e)
     }
 }

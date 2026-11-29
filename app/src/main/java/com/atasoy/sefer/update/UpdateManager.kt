@@ -55,7 +55,8 @@ sealed interface UpdateState {
 }
 
 /**
- * GitHub Releases ile otomatik guncelleme. Etiket bicimi: v1.0.<runNumber>; runNumber > VERSION_CODE ise yeni surum.
+ * GitHub Releases ile otomatik guncelleme. Release govdesindeki "versionCode: N" satiri (yoksa etiketin sonundaki sayi)
+ * BuildConfig.VERSION_CODE'dan buyukse yeni surum vardir.
  * Ayni imza anahtariyla imzalandigi icin guncelleme verileri korur.
  */
 class UpdateManager(private val ctx: Context, private val prefs: Prefs) {
@@ -65,7 +66,6 @@ class UpdateManager(private val ctx: Context, private val prefs: Prefs) {
 
     private val apiUrl = "https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases/latest"
 
-    fun runOf(tag: String): Int? = tag.trim().removePrefix("v").substringAfterLast('.').toIntOrNull()
 
     suspend fun check(notify: Boolean = false): UpdateState = withContext(Dispatchers.IO) {
         val cur = _state.value
@@ -83,11 +83,12 @@ class UpdateManager(private val ctx: Context, private val prefs: Prefs) {
                     200 -> {
                         val body = conn.inputStream.use { it.readBytes().decodeToString() }
                         val rel = json.decodeFromString(GhRelease.serializer(), body)
-                        val run = runOf(rel.tag)
+                        val run = ReleaseVersion.versionCode(rel.tag, rel.body)
                         val apk = rel.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
                         prefs.lastUpdateCheck = System.currentTimeMillis()
                         if (run != null && apk != null && run > BuildConfig.VERSION_CODE && !rel.draft) {
-                            val info = UpdateInfo("1.0.$run", run, apk.url, apk.size, rel.body)
+                            val vn = ReleaseVersion.versionName(rel.tag, rel.body)
+                            val info = UpdateInfo("$vn (kod $run)", run, apk.url, apk.size, rel.body)
                             if (notify && prefs.notifiedUpdateRun != run) {
                                 prefs.notifiedUpdateRun = run
                                 Notif.showUpdate(ctx, info.versionName)
@@ -116,7 +117,7 @@ class UpdateManager(private val ctx: Context, private val prefs: Prefs) {
         try {
             val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
-            val target = File(dir, "AtasoySefer-${info.versionName}.apk")
+            val target = File(dir, "AtasoySefer-${info.run}.apk")
             val part = File(dir, target.name + ".part")
             val conn = openFollowing(info.apkUrl)
             val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.size
@@ -200,7 +201,13 @@ class UpdateManager(private val ctx: Context, private val prefs: Prefs) {
 
 class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        applicationContext.container.updates.check(notify = true)
+        try {
+            applicationContext.container.updates.check(notify = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.w("Update", "Worker", e)
+        }
         return Result.success()
     }
 }
