@@ -174,10 +174,10 @@ object Notif {
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(AMBER)
             .setContentTitle("Konum izni gerekli")
-            .setContentText("Sefer saatleri kaydediliyor ama rota ve otomatik varış için konum izni verin.")
+            .setContentText("Sefer saatleri kaydediliyor ama rota ve liman konumu kaydı için konum izni verin.")
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText("Sefer saatleri kaydediliyor ama rota, km ve otomatik varış için konum izni gerekli. İzin vermek için dokunun."),
+                    .bigText("Sefer saatleri kaydediliyor ama rota, km ve liman konumu kaydı için konum izni gerekli. İzin vermek için dokunun."),
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)

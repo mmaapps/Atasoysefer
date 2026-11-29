@@ -121,8 +121,12 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 val repo = app.container.trips
                 when (intent.action) {
                     ACTION_ARRIVE -> {
-                        val fix = LiveLocation.lastFix.value?.takeIf { System.currentTimeMillis() - it.time < 120_000 }
-                        repo.markArrived(EventSource.BILDIRIM, fix)
+                        val trip = repo.getActive() ?: throw TripException("Aktif sefer yok.")
+                        val fix = LocationHelper.arrivalFix(app, 6_000)
+                        val result = repo.markArrived(trip.id, EventSource.BILDIRIM, fix)
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(app, com.atasoy.sefer.ui.screens.learnMessage(trip.hedefAdi, result.learn), Toast.LENGTH_LONG).show()
+                        }
                     }
                     ACTION_LEAVE -> repo.markLeftPort(EventSource.BILDIRIM, LiveLocation.lastFix.value)
                     ACTION_FINISH -> repo.finishTrip(EventSource.BILDIRIM, LiveLocation.lastFix.value)

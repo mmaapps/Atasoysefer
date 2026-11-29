@@ -152,7 +152,6 @@ fun SettingsScreen(nav: NavHostController) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.Muted)
             }
             InfoRow("Varış algılama alanı", "${s.varsayilanYaricapM} m", onClick = { dlg = Dlg.RADIUS })
-            SwitchRow("Otomatik varış", s.otomatikVaris) { v -> save { it.copy(otomatikVaris = v) } }
             SwitchRow("Limandan çıkışı otomatik kaydet", s.otomatikLimanCikis) { v -> save { it.copy(otomatikLimanCikis = v) } }
             SwitchRow("Sesli uyarı", s.sesliUyari) { v -> save { it.copy(sesliUyari = v) } }
             InfoRow("Sürücü", s.surucuAdi.ifBlank { "—" }, onClick = { dlg = Dlg.DRIVER })
@@ -348,7 +347,7 @@ private fun RadiusDialog(current: Int, onDismiss: () -> Unit, onSave: (Int) -> U
                     value = v, onValueChange = { v = it }, valueRange = 200f..1500f, steps = 25,
                     colors = SliderDefaults.colors(thumbColor = C.Amber, activeTrackColor = C.Amber),
                 )
-                Text("Liman merkezine bu mesafeden yakın olunca varış otomatik kaydedilir. Önerilen: 400–800 m.", color = C.Muted, fontSize = 13.sp)
+                Text("Liman merkezine bu mesafeden yakın olunca VARDIM hatırlatması gösterilir. Önerilen: 400–800 m.", color = C.Muted, fontSize = 13.sp)
             }
         },
         confirmButton = {

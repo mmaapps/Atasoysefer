@@ -118,13 +118,15 @@ class TripRepository(
         }
     }
 
-    /** YOLDA -> LIMANDA. Manuel "VARDIM" veya otomatik varis. Liman konumu ogrenilir / iyilesir. */
-    suspend fun markArrived(source: EventSource, fix: GeoFix?): ArrivalOutcome {
-        val trip = mutex.withLock {
+    /** YOLDA -> LIMANDA, yalnızca kullanıcının VARDIM işlemiyle. */
+    suspend fun markArrived(tripId: Long, source: EventSource, fix: GeoFix?): ArrivalOutcome {
+        require(source == EventSource.MANUEL || source == EventSource.BILDIRIM)
+        val outcome = mutex.withLock {
             db.withTransaction {
                 val t = tripDao.getActive() ?: throw TripException("Aktif sefer yok.")
+                if (t.id != tripId) throw TripException("Aktif sefer değişti.")
                 if (t.durum != TripStatus.YOLDA) throw TripException("Zaten ${t.durum.label}.")
-                val time = if (source == EventSource.OTOMATIK_KONUM && fix != null) fix.time else System.currentTimeMillis()
+                val time = System.currentTimeMillis()
                 val u = t.copy(
                     durum = TripStatus.LIMANDA,
                     varisZamani = time,
@@ -135,16 +137,11 @@ class TripRepository(
                 )
                 tripDao.update(u)
                 event(u, EventType.VARILDI, t.durum, source, fix)
-                u
+                ArrivalOutcome(u, ports.saveArrivalLocation(u.portId, u.id, fix, source))
             }
         }
-        val learn = try {
-            ports.learn(trip.portId, trip.id, fix, source)
-        } catch (e: Exception) {
-            LearnResult.NO_FIX
-        }
-        hooks.onTripChanged(trip)
-        return ArrivalOutcome(trip, learn)
+        hooks.onTripChanged(outcome.trip)
+        return outcome
     }
 
     /** LIMANDA -> DONUSTE ("Limandan cıktım, dönüş"). Bekleme suresi = cikis - varis. */

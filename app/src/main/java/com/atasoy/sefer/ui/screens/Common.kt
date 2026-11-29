@@ -58,9 +58,7 @@ fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.dp): Modifier 
 }
 
 fun learnMessage(port: String, r: LearnResult): String = when (r) {
-    LearnResult.FIRST_LEARNED -> "$port konumu öğrenildi ✓ Bir dahaki sefere varış otomatik algılanacak."
-    LearnResult.REFINED -> "Varış kaydedildi. $port konumu biraz daha hassaslaştı."
-    LearnResult.FAR -> "Varış kaydedildi. Bu konum kayıtlı $port konumundan uzak, konum güncellenmedi. Gerekirse Ayarlar › Limanlar'dan sıfırlayın."
+    LearnResult.SAVED -> "Varış kaydedildi. $port konumu güncellendi."
     LearnResult.INACCURATE -> "Varış kaydedildi. GPS doğruluğu düşük olduğu için liman konumu öğrenilmedi."
     LearnResult.NO_FIX -> "Varış saati kaydedildi (konum alınamadı)."
     LearnResult.NOT_A_PORT -> "Varış kaydedildi."

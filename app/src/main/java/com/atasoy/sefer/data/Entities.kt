@@ -181,7 +181,7 @@ data class AppSettings(
     val firmaAdi: String = "",
     val varsayilanYaricapM: Int = 600,
     val gunBaslangicSaati: Int = 4,
-    val otomatikVaris: Boolean = true,
+    val otomatikVaris: Boolean = false,
     val otomatikLimanCikis: Boolean = false,
     val sesliUyari: Boolean = true,
 )

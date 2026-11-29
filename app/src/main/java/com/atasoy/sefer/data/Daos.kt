@@ -51,8 +51,8 @@ interface PortDao {
     @Query("DELETE FROM port_samples WHERE portId = :portId")
     suspend fun deleteSamples(portId: Long)
 
-    @Query("UPDATE port_samples SET gecerli = 0 WHERE portId = :portId AND tripId = :tripId")
-    suspend fun invalidateTripSamples(portId: Long, tripId: Long)
+    @Query("UPDATE port_samples SET gecerli = 0 WHERE portId = :portId AND tripId = :tripId AND gecerli = 1")
+    suspend fun invalidateTripSamples(portId: Long, tripId: Long): Int
 
     @Query("SELECT COUNT(*) FROM port_samples WHERE portId = :portId AND gecerli = 1")
     suspend fun validSampleCount(portId: Long): Int

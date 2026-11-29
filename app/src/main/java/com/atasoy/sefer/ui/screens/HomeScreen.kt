@@ -112,7 +112,7 @@ fun HomeScreen(nav: NavHostController) {
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         pending?.let { doStart(it) }
         pending = null
-        if (!LocationHelper.hasAnyLocation(ctx)) ctx.toast("Konum izni olmadan sadece saatler kaydedilir, rota ve otomatik varış çalışmaz.", true)
+        if (!LocationHelper.hasAnyLocation(ctx)) ctx.toast("Konum izni olmadan sadece saatler kaydedilir, rota ve liman konumu kaydı çalışmaz.", true)
     }
 
     fun requestStart(r: StartRequest) {
@@ -276,7 +276,7 @@ private fun PortTile(p: Port, disabled: Boolean, modifier: Modifier, onClick: ()
         if (p.learned) {
             Text("Konum öğrenildi", fontSize = 11.sp, color = C.Green)
         } else {
-            Text("İlk varışta öğrenilir", fontSize = 11.sp, color = C.Muted)
+            Text("VARDIM ile kaydedilir", fontSize = 11.sp, color = C.Muted)
         }
     }
 }

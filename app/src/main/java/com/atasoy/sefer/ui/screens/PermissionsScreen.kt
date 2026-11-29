@@ -156,7 +156,7 @@ fun PermissionsScreen(first: Boolean, onDone: () -> Unit) {
             }
             PermCard(
                 "2. Konum izni (hassas)",
-                "Rota, km ve otomatik varış için. \"Hassas konum\" açık olmalı.",
+                "Rota, km ve liman konumu kaydı için. \"Hassas konum\" açık olmalı.",
                 ok = fineOk,
                 action = "İzin ver",
             ) {

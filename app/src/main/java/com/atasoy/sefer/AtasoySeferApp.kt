@@ -33,7 +33,7 @@ class AppContainer(val app: Context) {
     val prefs = Prefs(app)
     val db: AppDatabase = AppDatabase.build(app)
     val settings = SettingsRepository(db)
-    val ports = PortRepository(db, settings)
+    val ports = PortRepository(db)
     val tariffs = TariffRepository(db, settings)
     val earnings = EarningsRepository(db) { Work.scheduleBackupSoon(app) }
     val trips = TripRepository(

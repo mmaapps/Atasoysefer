@@ -71,10 +71,36 @@ object LocationHelper {
         }
     }
 
-    /**
-     * "VARDIM" icin anlik konum: once servisin taze konumu (45 sn), sonra Fused/GPS anlik konum,
-     * en son bilinen konum. Konum yoksa null (varis yine de zamanla kaydedilir).
-     */
+    /** Düğmeye basıldıktan sonra ölçülen GPS konumunu alır. */
+    @SuppressLint("MissingPermission")
+    suspend fun arrivalFix(ctx: Context, timeoutMs: Long): GeoFix? {
+        if (!hasFine(ctx)) return null
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val pressedAt = android.os.SystemClock.elapsedRealtimeNanos()
+        return withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine<GeoFix?> { cont ->
+                val listener = object : androidx.core.location.LocationListenerCompat {
+                    override fun onLocationChanged(location: Location) {
+                        if (location.elapsedRealtimeNanos < pressedAt || !cont.isActive) return
+                        lm.removeUpdates(this)
+                        cont.resume(location.toFix())
+                    }
+                }
+                try {
+                    if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                        cont.resume(null)
+                    } else {
+                        lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, listener, android.os.Looper.getMainLooper())
+                        cont.invokeOnCancellation { lm.removeUpdates(listener) }
+                    }
+                } catch (e: RuntimeException) {
+                    AppLog.w("Location", "Varış konumu alınamadı", e)
+                    if (cont.isActive) cont.resume(null)
+                }
+            }
+        }
+    }
+
     @SuppressLint("MissingPermission")
     suspend fun currentFix(ctx: Context, timeoutMs: Long = 15_000): GeoFix? {
         val now = System.currentTimeMillis()

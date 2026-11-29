@@ -16,7 +16,6 @@ import com.atasoy.sefer.core.AppLog
 import com.atasoy.sefer.core.CrashLog
 import com.atasoy.sefer.core.TrFormat
 import com.atasoy.sefer.data.AppSettings
-import com.atasoy.sefer.data.LearnResult
 import com.atasoy.sefer.data.Trip
 import com.atasoy.sefer.data.learned
 import com.atasoy.sefer.domain.ArrivalDetector
@@ -363,19 +362,8 @@ class TrackingService : Service() {
         }
         when (trip.durum) {
             TripStatus.YOLDA -> {
-                val first = arrival.onFix(fix, lat, lng, radius) ?: return
-                if (s.otomatikVaris) {
-                    val out = c.trips.markArrived(EventSource.OTOMATIK_KONUM, first)
-                    val learnText = if (out.learn == LearnResult.REFINED) " Liman konumu biraz daha hassaslaştı." else ""
-                    Notif.showAlert(
-                        this,
-                        "✓ ${trip.hedefAdi}'a varıldı ${TrFormat.time(out.trip.varisZamani)}",
-                        "Varış saati ve konum kaydedildi.$learnText Yanlışsa \"Yanlış, geri al\"a basın.",
-                        sound = s.sesliUyari,
-                        actionLabel = "Yanlış, geri al",
-                        actionName = NotificationActionReceiver.ACTION_UNDO,
-                    )
-                } else if (suggestedKey != key) {
+                arrival.onFix(fix, lat, lng, radius) ?: return
+                if (suggestedKey != key) {
                     suggestedKey = key
                     Notif.showAlert(
                         this, "${trip.hedefAdi}'a yaklaştınız", "Vardıysanız VARDIM'a basın.", s.sesliUyari,

@@ -72,7 +72,7 @@ fun PortsScreen(nav: NavHostController) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Limanların konumu ilk \"VARDIM\" ile öğrenilir ve her varışta hassaslaşır. Dokunarak adını değiştirin, gizleyin, öğrenilen konumu silin veya sonradan eklediğiniz bir limanı silin.",
+                "Limanın konumu yalnızca \"VARDIM\" düğmesine bastığınızda güncellenir. Dokunarak adını değiştirin, gizleyin, öğrenilen konumu silin veya sonradan eklediğiniz bir limanı silin.",
                 color = C.Muted, fontSize = 13.sp,
             )
             ports.forEachIndexed { i, p ->
@@ -93,7 +93,7 @@ fun PortsScreen(nav: NavHostController) {
                             color = C.Muted, fontSize = 12.sp,
                         )
                         Text(
-                            if (p.learned) "Konum öğrenildi · ${p.ornekSayisi} varış" else "İlk varışta öğrenilir",
+                            if (p.learned) "Konum öğrenildi · ${p.ornekSayisi} varış" else "VARDIM ile kaydedilir",
                             color = if (p.learned) C.Green else C.Muted, fontSize = 12.sp,
                         )
                     }

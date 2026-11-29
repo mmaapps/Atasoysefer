@@ -46,7 +46,6 @@ import com.atasoy.sefer.data.AppSettings
 import com.atasoy.sefer.data.NextPrice
 import com.atasoy.sefer.data.Port
 import com.atasoy.sefer.data.TripException
-import com.atasoy.sefer.data.learned
 import com.atasoy.sefer.data.totalDistanceM
 import com.atasoy.sefer.domain.EventSource
 import com.atasoy.sefer.domain.PayPeriod
@@ -157,8 +156,8 @@ fun ActiveTripScreen(nav: NavHostController) {
     }
 
     fun arrive() = act {
-        val fix = LocationHelper.currentFix(ctx, 12_000)
-        val out = c.trips.markArrived(EventSource.MANUEL, fix)
+        val fix = LocationHelper.arrivalFix(ctx, 12_000)
+        val out = c.trips.markArrived(trip.id, EventSource.MANUEL, fix)
         ctx.toast(learnMessage(out.trip.hedefAdi, out.learn), long = true)
     }
 
@@ -267,8 +266,7 @@ fun ActiveTripScreen(nav: NavHostController) {
 
             val info = when {
                 !LocationHelper.hasAnyLocation(ctx) -> "Konum izni yok: sadece saatler kaydediliyor. Ayarlar › İzinler'den açın."
-                trip.durum == TripStatus.YOLDA && port?.learned == true -> "Uygulama kapansa da kayıt sürer. Limana girince otomatik \"Varıldı\" der."
-                trip.durum == TripStatus.YOLDA && trip.portId != null -> "Bu limanın konumu ilk VARDIM'da öğrenilecek. Sonraki seferlerde varış otomatik algılanır."
+                trip.durum == TripStatus.YOLDA && trip.portId != null -> "Limana vardığınızda VARDIM'a basın. O anki konumunuz bu limana kaydedilir."
                 trip.durum == TripStatus.YOLDA -> "Vardığınızda VARDIM'a basın."
                 trip.durum == TripStatus.LIMANDA -> "Limandan çıkınca bekleme süresi de yazılacak."
                 else -> "Garaja / başlangıç noktasına dönünce seferi bitirin."
@@ -344,8 +342,7 @@ fun ActiveTripScreen(nav: NavHostController) {
     }
     if (confirmUndo) {
         val undoText = if (trip.durum == TripStatus.LIMANDA) {
-            "Varış kaydı silinir ve sefer tekrar \"Yolda\" olur. Bu varıştan öğrenilen liman konumu da geri alınır. " +
-                "Siz liman alanından çıkana kadar otomatik varış çalışmaz."
+            "Varış kaydı silinir ve sefer tekrar \"Yolda\" olur. Bu varıştan öğrenilen liman konumu da geri alınır."
         } else {
             "Limandan çıkış kaydı silinir ve sefer tekrar \"Limanda\" olur."
         }

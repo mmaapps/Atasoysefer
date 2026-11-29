@@ -2,7 +2,6 @@ package com.atasoy.sefer.data
 
 import androidx.room.withTransaction
 import com.atasoy.sefer.domain.GeoFix
-import com.atasoy.sefer.domain.LearnSample
 import com.atasoy.sefer.domain.PayPeriod
 import com.atasoy.sefer.domain.PaymentCalculator
 import com.atasoy.sefer.domain.PortLearner
@@ -29,9 +28,9 @@ class SettingsRepository(private val db: AppDatabase) {
     }
 }
 
-enum class LearnResult { FIRST_LEARNED, REFINED, FAR, INACCURATE, NO_FIX, NOT_A_PORT }
+enum class LearnResult { SAVED, INACCURATE, NO_FIX, NOT_A_PORT }
 
-class PortRepository(private val db: AppDatabase, private val settings: SettingsRepository) {
+class PortRepository(private val db: AppDatabase) {
     private val dao = db.portDao()
     val ports: Flow<List<Port>> = dao.observeAll()
 
@@ -90,14 +89,9 @@ class PortRepository(private val db: AppDatabase, private val settings: Settings
      */
     suspend fun forgetTripSample(portId: Long, tripId: Long) = db.withTransaction {
         val p = dao.get(portId) ?: return@withTransaction
-        dao.invalidateTripSamples(portId, tripId)
-        val samples = dao.validSamples(portId, PortLearner.MAX_SAMPLES)
-        val c = PortLearner.centroid(samples.map { LearnSample(it.lat, it.lng, it.dogrulukM) })
-        val count = dao.validSampleCount(portId)
-        dao.update(
-            if (c == null) p.copy(merkezLat = null, merkezLng = null, ornekSayisi = 0)
-            else p.copy(merkezLat = c.first, merkezLng = c.second, ornekSayisi = count),
-        )
+        if (dao.invalidateTripSamples(portId, tripId) == 0) return@withTransaction
+        val previous = dao.validSamples(portId, 1).firstOrNull()
+        dao.update(p.copy(merkezLat = previous?.lat, merkezLng = previous?.lng, ornekSayisi = dao.validSampleCount(portId)))
     }
 
     /** Kullanicinin ekledigi limani siler (varsayilan limanlar silinmez, gizlenir). Aktif sefer hedefiyse silinmez. */
@@ -110,38 +104,20 @@ class PortRepository(private val db: AppDatabase, private val settings: Settings
         true
     }
 
-    suspend fun radiusFor(p: Port): Int = p.yaricapM ?: settings.get().varsayilanYaricapM
-
-    /** Varis konumunu limana ornek olarak ekler; ilk ornekse liman konumu ogrenilir. */
-    suspend fun learn(portId: Long?, tripId: Long?, fix: GeoFix?, source: EventSource): LearnResult {
+    suspend fun saveArrivalLocation(portId: Long?, tripId: Long, fix: GeoFix?, source: EventSource): LearnResult {
+        require(source == EventSource.MANUEL || source == EventSource.BILDIRIM)
         if (portId == null) return LearnResult.NOT_A_PORT
         if (fix == null) return LearnResult.NO_FIX
-        return db.withTransaction {
-            val p = dao.get(portId) ?: return@withTransaction LearnResult.NOT_A_PORT
-            val radius = radiusFor(p)
-            val decision = PortLearner.classify(p.merkezLat, p.merkezLng, LearnSample(fix.lat, fix.lng, fix.accuracyM), radius)
-            val valid = decision == PortLearner.Decision.FIRST || decision == PortLearner.Decision.ADD
-            dao.insertSample(
-                PortSample(
-                    portId = portId, tripId = tripId, lat = fix.lat, lng = fix.lng, dogrulukM = fix.accuracyM,
-                    kaynak = source, gecerli = valid, zaman = fix.time,
-                ),
-            )
-            if (valid) {
-                val samples = dao.validSamples(portId, PortLearner.MAX_SAMPLES)
-                val c = PortLearner.centroid(samples.map { LearnSample(it.lat, it.lng, it.dogrulukM) })
-                if (c != null) {
-                    dao.update(p.copy(merkezLat = c.first, merkezLng = c.second, ornekSayisi = p.ornekSayisi + 1))
-                }
-            }
-            when (decision) {
-                PortLearner.Decision.FIRST -> LearnResult.FIRST_LEARNED
-                PortLearner.Decision.ADD -> LearnResult.REFINED
-                PortLearner.Decision.FAR -> LearnResult.FAR
-                PortLearner.Decision.INACCURATE -> LearnResult.INACCURATE
-            }
-        }
+        if (fix.accuracyM !in 0f..PortLearner.MAX_SAMPLE_ACCURACY_M) return LearnResult.INACCURATE
+        val p = dao.get(portId) ?: return LearnResult.NOT_A_PORT
+        dao.insertSample(PortSample(
+            portId = portId, tripId = tripId, lat = fix.lat, lng = fix.lng, dogrulukM = fix.accuracyM,
+            kaynak = source, gecerli = true, zaman = fix.time,
+        ))
+        dao.update(p.copy(merkezLat = fix.lat, merkezLng = fix.lng, ornekSayisi = p.ornekSayisi + 1))
+        return LearnResult.SAVED
     }
+
 }
 
 data class NextPrice(val sira: Int, val kurus: Long)
