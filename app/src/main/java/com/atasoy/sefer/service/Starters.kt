@@ -46,7 +46,7 @@ object ServiceStarter {
         try {
             if (!LocationHelper.hasAnyLocation(app)) {
                 AppLog.w(TAG, "Konum izni yok, servis baslatilmadi (sefer saatlerle kaydediliyor)")
-                if (shouldNotify(app, "perm")) Notif.showPermissionNeeded(app)
+                if (shouldNotify(app, "perm", throttleInForeground = true)) Notif.showPermissionNeeded(app)
                 return
             }
             if (!canStartNow(app)) {
@@ -62,9 +62,9 @@ object ServiceStarter {
         }
     }
 
-    /** On planda her zaman; arka planda (watchdog vb.) ayni uyari en fazla 30 dk'da bir. */
-    private fun shouldNotify(ctx: Context, key: String): Boolean {
-        if (AppVisibility.isForeground) return true
+    /** Ayni uyari en fazla 30 dk'da bir (on planda yalnizca [throttleInForeground] ise sinirlanir). */
+    private fun shouldNotify(ctx: Context, key: String, throttleInForeground: Boolean = false): Boolean {
+        if (AppVisibility.isForeground && !throttleInForeground) return true
         val sp = ctx.getSharedPreferences("atasoy_starter", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val last = sp.getLong(key, 0L)
