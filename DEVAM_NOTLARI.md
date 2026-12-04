@@ -38,7 +38,15 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
     (metinler + `WidgetPortButton/WidgetActionButton` stilleri), `res/drawable/widget_*.xml` (zemin, buton, hap).
     Manifest'te `.widget.TripWidgetProvider` alıcısı. DİKKAT: RemoteViews düzeninde düz `<View>` kullanmayın (eski
     sürümlerde desteklenmez); arka plan değişimi `setInt(id, "setBackgroundResource", ...)` ile.
-- [ ] Sefer yok: en çok 4 liman butonu + "Diğer" (uygulamayı açar); tık → MainActivity extra ile sefer başlatır (Android 14 FGS kuralı)
+- [x] Sefer yok: en çok 4 liman butonu + "Diğer" (uygulamayı açar); tık → MainActivity extra ile sefer başlatır (Android 14 FGS kuralı)
+  - Not: Limanlar `WidgetPorts.pick` (ana sayfa sırası: gizli hariç, İstanbul → Tekirdağ → Diğer, grup içinde sira/id).
+    Liman butonu = `PendingIntent.getActivity(MainActivity, action TripWidget.ACTION_START, extra
+    "widget_start_port_id", istek kodu 300+sıra)`. `MainActivity.takeWidgetStart` extra'yı alıp intent'ten SİLER
+    (onCreate'te yalnızca `savedInstanceState == null` ve "son uygulamalar"dan değilse; onNewIntent'te de);
+    `handleWidgetStart` onResume'da (Activity görünür → `AppVisibility.isForeground` → Android 14+'da konum FGS izinli)
+    `trips.startTrip(portId, fix)` çağırır = ana sayfa butonuyla aynı yol (hooks → `ServiceStarter.start`). Sonra aktif
+    sefer ekranı açılır; konum izni yoksa sefer yine saatlerle başlar ve izin ekranı açılır. Aktif sefer varken
+    `TripException` → tost + aktif sefer ekranı. "Diğer" ve boş alan uygulamayı açar (`Notif.openAppIntent`, istek 320/321).
 - [ ] Sefer var: hedef, durum, geçen süre (Chronometer), VARDIM / Limandan çık / Seferi bitir (bildirim aksiyonlarıyla aynı yol)
 - [ ] Durum değişince + uygulama açılışında widget yenilenir
 
