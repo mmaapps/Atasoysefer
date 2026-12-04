@@ -37,6 +37,17 @@ seferleri tek dokunuşla kaydeder, ücreti otomatik hesaplar, alınan ödemeleri
   (≥15 m; faz değişimi ve GPS kesintisi sınırları korunur). Eski seferler de yeni haritayla çıkar (kayıtlı GPS
   noktalarından üretilir, veri/şema değişikliği yok). Kod: `domain/WebMercator.kt` (testli), `report/MapTiles.kt`,
   `report/ReportManager.kt`.
+- **Ana ekran widget'ı** (4x2, yeniden boyutlanır): sefer yokken en çok 4 liman butonu (ana sayfa sırası) + "Diğer";
+  limana dokununca uygulama açılır ve sefer hemen başlar (Android 14+ kuralı gereği konum servisi uygulama önde iken
+  başlatılır). Sefer varken hedef, durum (Yolda / Limanda / Dönüşte), çıkış/varış saati, canlı süre ve bildirimdeki
+  düğmelerin aynısı (VARDIM / Limandan çık / Seferi bitir). Kod: `widget/TripWidget.kt`.
+- **Konteyner / irsaliye fotoğrafı:** aktif sefer ekranında ve sefer detayında "Fotoğraf çek" / "Galeriden ekle",
+  tür (Konteyner / İrsaliye / Diğer), küçük resimler, tam ekran (yakınlaştırma), basılı tutup onaylı silme. Fotoğraflar
+  en çok 2000 px JPEG olarak uygulamaya (`files/photos/<sefer>/`) kaydedilir ve galeriye
+  `Resimler/AtasoySefer/<tarih>_<liman>/` klasörüne kopyalanır (uygulamadan silinen fotoğrafın galeri kopyası kalır).
+  Seferler listesinde "📷 N". Veritabanı 1→2 Migration ile güncellenir (eski veriler korunur). Yedekte fotoğraf
+  satırları tutulur (dosyalar zip'e girmez); eski yedekler aynen geri yüklenir. Kod: `photo/PhotoStore.kt`,
+  `ui/screens/TripPhotos.kt`.
 
 ## Kurulum
 
@@ -100,7 +111,8 @@ yeniden kurmak gerekir (veri ancak yedekten geri yüklenebilir).
 
 `AtasoySefer_yedek_YYYY-MM-DD_HHmm.zip` içinde:
 - `manifest.json` — biçim sürümü, uygulama sürümü, sefer/nokta sayısı
-- `data.json` — ayarlar, limanlar, liman örnekleri, tarifeler, seferler, olaylar, ödemeler
+- `data.json` — ayarlar, limanlar, liman örnekleri, tarifeler, seferler, olaylar, ödemeler, fotoğraf satırları
+  (`photos`, 1.1.0+; isteğe bağlı — fotoğraf dosyaları zip'e girmez)
 - `location_points.jsonl` — her satır bir GPS noktası (JSON)
 
 Otomatik yedek tek dosyadır (`Belgeler/AtasoySefer/yedek/AtasoySefer_yedek.zip`) ve her seferinde yerinde güncellenir
@@ -146,8 +158,8 @@ Başka bir yapay zekâ / geliştirici buradan devam edebilir:
 1. **Gömülü offline harita:** `osmdroid-mapsforge` + Marmara `.map` dosyası (bbox 40.50,26.90 – 41.65,29.95),
    ayrı bir workflow ile üretip Release asset olarak saklayıp derlemede `assets/maps/`'e indirmek
    (`map/OsmMap.kt` içinde TODO). Şu an karolar internetten gelir ve önbelleğe alınır.
-2. **Ana ekran widget'ı** (Glance) ve **hızlı ayar kutucuğu** (TileService): liman butonları / VARDIM / Seferi bitir.
-3. **Fotoğraf:** CameraX ile konteyner ve irsaliye fotoğrafı, `Belgeler/AtasoySefer/fotograflar` aynası.
+2. **Hızlı ayar kutucuğu** (TileService): VARDIM / Seferi bitir. (Ana ekran widget'ı 1.1.0'da eklendi.)
+3. **Fotoğraf:** fotoğrafları PDF rapora ekleme; isteğe bağlı olarak fotoğraf dosyalarını da yedeğe katma.
 4. **Masraflar:** yakıt, otoyol, köprü, yemek; kazanç ekranında net hesap ve PDF'te döküm.
 5. Saatlerin elle düzeltilmesi (varış / çıkış saatini düzenleme) ve otomatik varış bildirimine "Yanlış, geri al" aksiyonu.
 6. Bir limana **birden fazla kapı** (en çok 3 küme) ve haritada merkez sürükleyerek düzeltme.

@@ -100,4 +100,7 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
 
 ### 4. Yayın
 - [x] version.properties → 1.1.0, README notu (README › "1.1.0 notları"; widget/fotoğraf bitince oraya eklenmeli)
+  - Not: widget + fotoğraf README › "1.1.0 notları"na eklendi; AGENTS.md Room v2 notu güncellendi. `widget-fotograf`
+    dalı CI'da yeşil (run 47273218177 ve sonrası). Sıradaki: cihazda dene (widget başlatıcıda, kamera/galeri, yedek
+    geri yükleme), sonra main'e fast-forward.
 - [ ] main'e fast-forward + push → Release "Atasoy Sefer 1.1.0 (kararlı)" → uygulama içi güncellemede görünür

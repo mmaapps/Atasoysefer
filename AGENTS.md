@@ -8,7 +8,8 @@ Devam eden iş ve adım adım durum: `DEVAM_NOTLARI.md` — önce onu okuyun.
 - `domain/` saf Kotlin (Android import etme). Birim testleri `app/src/test` (JUnit4) — CI'da çalışır.
 - Tüm sefer durum değişiklikleri `data/TripRepository` üzerinden (Mutex + Room transaction). UI DAO'ya doğrudan yazmaz.
 - Para her zaman `Long` kuruş. Zamanlar epoch ms; gösterim `Europe/Istanbul`.
-- Room `version = 1`. Şema değişirse **Migration yaz**; `fallbackToDestructiveMigration` YASAK (veri kaybı).
+- Room `version = 2` (1→2: `trip_photos`, `AppDatabase.MIGRATION_1_2`, SQL `data/DbSchema.kt`, `MigrationSqlTest`
+  CI'da üretilen şema JSON'u ile karşılaştırır). Şema değişirse **Migration yaz**; `fallbackToDestructiveMigration` YASAK (veri kaybı).
   Yedek biçimi (`backup/BackupManager.kt`, `FORMAT`) değişirse geri uyumluluğu koru.
 - Derleme: yerelde Android SDK yoksa GitHub Actions derleyicidir. Push → `gh run list -R mmaapps/atasoysefer`
   → `gh run view <id> -R mmaapps/atasoysefer --log-failed`. `gh release` GraphQL kullanır; engelliyse
@@ -30,5 +31,7 @@ Devam eden iş ve adım adım durum: `DEVAM_NOTLARI.md` — önce onu okuyun.
   `cancelTrip()`, `deleteTrip()` (yumuşak silme + dönem yeniden hesaplama). `Prefs.undoSuppressTripId` otomatik
   algılamayı geçici susturur.
 - Debug yapı `applicationIdSuffix = ".debug"` ve otomatik güncelleme kapalı (`BuildConfig.AUTO_UPDATE`).
+- Widget: `widget/TripWidget.kt` (RemoteViews; liman → MainActivity extra `widget_start_port_id`, sefer ön planda
+  başlar). Fotoğraf: `photo/PhotoStore.kt` (dosyalar) + `data/PhotoRepository.kt` (satırlar) + `ui/screens/TripPhotos.kt`.
 - R8/minify kapalı (bilerek). Kullanıcı arayüzü metinleri Türkçe.
 - Sonraki işler: README › "Sonraki adımlar".
