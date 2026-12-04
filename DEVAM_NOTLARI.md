@@ -90,7 +90,13 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
     Kamera geçici dosyası `cache/camera/` (`file_paths.xml` → `camera`, FileProvider `${applicationId}.fileprovider`).
     Küçük resim `thumbnail()` (LruCache ~16 MB) ve `full()` örneklemeli çözer, OOM yakalanır. CAMERA izni bilerek
     YOK (ACTION_IMAGE_CAPTURE için gerekmez; manifest'e eklenirse izin istemek zorunlu olur).
-- [ ] Yedek data.json'a fotoğraf satırları (eski yedekler hâlâ geri yüklenir)
+- [x] Yedek data.json'a fotoğraf satırları (eski yedekler hâlâ geri yüklenir)
+  - Not: `BackupData.photos: List<TripPhoto>? = null` (yalnızca satırlar; JPEG dosyaları zip'e GİRMEZ). `FORMAT` 1
+    kaldı (eski uygulamalar `ignoreUnknownKeys` ile alanı yok sayar). Geri yükleme (`restoreLocked` + `mergePhotos`):
+    önce mevcut seferlerin (id → olusturma) ve fotoğrafların kopyası alınır, `trip_photos` temizlenir; sonra
+    (1) yedekteki satırlardan dosyası bu cihazda duran ve seferi yedekte olanlar, (2) eski/fotoğrafsız yedekte bile
+    mevcut satırlardan seferi aynı (aynı id + aynı olusturma) ve dosyası duranlar yeni id ile eklenir. Uygulama silinip
+    kurulunca filesDir boşalır → o satırlar atlanır (fotoğraflar Resimler/AtasoySefer'de kalır). Test: `BackupCompatTest`.
 
 ### 4. Yayın
 - [x] version.properties → 1.1.0, README notu (README › "1.1.0 notları"; widget/fotoğraf bitince oraya eklenmeli)

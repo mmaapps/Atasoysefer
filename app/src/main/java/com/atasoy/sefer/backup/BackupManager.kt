@@ -26,6 +26,7 @@ import com.atasoy.sefer.data.Tariff
 import com.atasoy.sefer.data.TariffTier
 import com.atasoy.sefer.data.Trip
 import com.atasoy.sefer.data.TripEvent
+import com.atasoy.sefer.data.TripPhoto
 import com.atasoy.sefer.service.Notif
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +67,12 @@ data class BackupData(
     val trips: List<Trip> = emptyList(),
     val events: List<TripEvent> = emptyList(),
     val payments: List<Payment> = emptyList(),
+    /**
+     * Fotograf SATIRLARI (dosyalar zip'e girmez; filesDir/photos + Resimler/AtasoySefer'de durur). 1.1.0'da eklendi:
+     * eski yedeklerde yoktur (null) -> geri yuklemede mevcut fotograflar ayni seferlere aitse korunur. FORMAT degismedi
+     * (eski surumler ignoreUnknownKeys ile bu alani yok sayar).
+     */
+    val photos: List<TripPhoto>? = null,
 )
 
 /**
@@ -114,6 +121,7 @@ class BackupManager(private val ctx: Context, private val db: AppDatabase, priva
                 trips = db.tripDao().all(),
                 events = db.eventDao().all(),
                 payments = db.paymentDao().all(),
+                photos = db.photoDao().all(),
             )
             maxPointId = db.locationDao().maxId()
             pointCount = db.locationDao().count()
@@ -271,6 +279,13 @@ class BackupManager(private val ctx: Context, private val db: AppDatabase, priva
         f
     }
 
+    /** Fotograf dosyasi bu cihazda duruyor mu (yol filesDir'e goreli veya mutlak). */
+    internal fun photoFileExists(p: TripPhoto): Boolean = try {
+        (if (p.path.startsWith("/")) File(p.path) else File(ctx.filesDir, p.path)).isFile
+    } catch (_: Exception) {
+        false
+    }
+
     data class RestoreResult(val trips: Int, val points: Long, val createdAt: Long)
 
     /** SAF ile secilen yedek zip'ini geri yukler. Mevcut veriler once yedeklenir, sonra degistirilir. */
@@ -299,6 +314,10 @@ class BackupManager(private val ctx: Context, private val db: AppDatabase, priva
 
                 var points = 0L
                 db.withTransaction {
+                    // Fotograf satirlari icin: mevcut seferlerin kimligi (id -> olusturma) ve mevcut fotograflar.
+                    val oldTripStamp = db.tripDao().all().associate { it.id to it.olusturma }
+                    val oldPhotos = db.photoDao().all()
+                    db.photoDao().clear()
                     db.locationDao().clear()
                     db.eventDao().clear()
                     db.tripDao().clear()
@@ -315,6 +334,7 @@ class BackupManager(private val ctx: Context, private val db: AppDatabase, priva
                     db.tripDao().insertAll(data.trips)
                     db.eventDao().insertAll(data.events)
                     db.paymentDao().insertAll(data.payments)
+                    db.photoDao().insertAll(mergePhotos(data, oldTripStamp, oldPhotos))
                     val pe = zf.getEntry("location_points.jsonl")
                     if (pe != null) {
                         zf.getInputStream(pe).bufferedReader().useLines { lines ->
@@ -332,6 +352,23 @@ class BackupManager(private val ctx: Context, private val db: AppDatabase, priva
             tmp.delete()
         }
     }
+}
+
+/**
+ * Geri yuklemeden sonra tutulacak fotograf satirlari (yeni id ile eklenir):
+ * 1) yedekteki satirlar: dosyasi hala duruyorsa ve seferi yedekte varsa;
+ * 2) mevcut satirlar: ayni sefer (ayni id + ayni olusturma zamani) geri yuklenen veride de varsa ve dosyasi duruyorsa
+ *    (eski, fotografsiz yedekten geri yuklemede fotograflar kaybolmasin diye). Ayni yol iki kez eklenmez.
+ */
+private fun BackupManager.mergePhotos(data: BackupData, oldTripStamp: Map<Long, Long>, oldPhotos: List<TripPhoto>): List<TripPhoto> {
+    val newTripStamp = data.trips.associate { it.id to it.olusturma }
+    val fromBackup = data.photos.orEmpty().filter { it.tripId in newTripStamp && photoFileExists(it) }
+    val paths = fromBackup.mapTo(HashSet()) { it.path }
+    val kept = oldPhotos.filter { p ->
+        p.path !in paths && oldTripStamp[p.tripId] != null && oldTripStamp[p.tripId] == newTripStamp[p.tripId] &&
+            photoFileExists(p)
+    }
+    return (fromBackup + kept).distinctBy { it.path }.map { it.copy(id = 0) }
 }
 
 class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
