@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ana ekran widget'i metinleri ve stilleri (widget/TripWidget.kt). -->
+<resources>
+    <string name="widget_label">Atasoy Sefer</string>
+    <string name="widget_description">Atasoy Sefer — hızlı sefer</string>
+    <string name="widget_idle_hint">Nereye gidiyorsun?</string>
+    <string name="widget_other">Diğer</string>
+    <string name="widget_no_ports">Liman yok — uygulamayı açın</string>
+    <string name="widget_status_yolda">YOLDA</string>
+    <string name="widget_status_limanda">LİMANDA</string>
+    <string name="widget_status_donuste">DÖNÜŞTE</string>
+    <string name="widget_action_arrive">VARDIM</string>
+    <string name="widget_action_leave">Limandan çık</string>
+    <string name="widget_action_finish">Seferi bitir</string>
+    <string name="widget_preview_port_1">Marport</string>
+    <string name="widget_preview_port_2">Kumport</string>
+    <string name="widget_preview_port_3">Mardaş</string>
+    <string name="widget_preview_port_4">Asyaport</string>
+
+    <style name="WidgetPortButton">
+        <item name="android:background">@drawable/widget_btn</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:textColor">#FFF2F5F8</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="WidgetActionButton">
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:textColor">#FF0B0F14</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

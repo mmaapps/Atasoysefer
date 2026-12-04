@@ -67,6 +67,19 @@
             android:name=".service.NotificationActionReceiver"
             android:exported="false" />
 
+        <!-- Ana ekran widget'i (widget/TripWidget.kt) -->
+        <receiver
+            android:name=".widget.TripWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/trip_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -42,6 +42,11 @@ object Notif {
     const val OPEN_UPDATE = "update"
     const val OPEN_PERMISSIONS = "permissions"
 
+    /** Bildirim + widget aksiyon istek kodlari (ayni kod = ayni PendingIntent = ayni davranis). */
+    const val REQ_ARRIVE = 11
+    const val REQ_LEAVE = 12
+    const val REQ_FINISH = 13
+
     private const val AMBER = 0xFFFFB020.toInt()
 
     @Volatile private var channelsReady = false
@@ -97,7 +102,8 @@ object Notif {
         return PendingIntent.getActivity(ctx, req, i, flags())
     }
 
-    private fun action(ctx: Context, action: String, req: Int): PendingIntent {
+    /** Bildirim aksiyonu (NotificationActionReceiver). Widget da AYNI PendingIntent'leri kullanir (ayni istek kodlari). */
+    fun action(ctx: Context, action: String, req: Int): PendingIntent {
         val i = Intent(ctx, NotificationActionReceiver::class.java).setAction(action)
         return PendingIntent.getBroadcast(ctx, req, i, flags())
     }
@@ -139,12 +145,12 @@ object Notif {
             .setShowWhen(true)
             .setUsesChronometer(true)
         when (trip.durum) {
-            TripStatus.YOLDA -> b.addAction(0, "VARDIM", action(ctx, NotificationActionReceiver.ACTION_ARRIVE, 11))
+            TripStatus.YOLDA -> b.addAction(0, "VARDIM", action(ctx, NotificationActionReceiver.ACTION_ARRIVE, REQ_ARRIVE))
             TripStatus.LIMANDA -> {
-                b.addAction(0, "Limandan çıktım", action(ctx, NotificationActionReceiver.ACTION_LEAVE, 12))
-                b.addAction(0, "Seferi bitir", action(ctx, NotificationActionReceiver.ACTION_FINISH, 13))
+                b.addAction(0, "Limandan çıktım", action(ctx, NotificationActionReceiver.ACTION_LEAVE, REQ_LEAVE))
+                b.addAction(0, "Seferi bitir", action(ctx, NotificationActionReceiver.ACTION_FINISH, REQ_FINISH))
             }
-            TripStatus.DONUSTE -> b.addAction(0, "Seferi bitir", action(ctx, NotificationActionReceiver.ACTION_FINISH, 13))
+            TripStatus.DONUSTE -> b.addAction(0, "Seferi bitir", action(ctx, NotificationActionReceiver.ACTION_FINISH, REQ_FINISH))
             else -> Unit
         }
         return b.build()

@@ -30,7 +30,14 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
     (karo çözünürlüğü/PDF boyutu gerçek telefonda denenmeli). Sıradaki iş: 2. widget (dal `widget-fotograf`, bu dalın üstüne).
 
 ### 2. Ana ekran widget'ı (dal: widget-fotograf, 1'in üstüne)
-- [ ] AppWidgetProvider + RemoteViews (yeni bağımlılık yok), koyu premium görünüm, 4x2, yeniden boyutlanır
+- [x] AppWidgetProvider + RemoteViews (yeni bağımlılık yok), koyu premium görünüm, 4x2, yeniden boyutlanır
+  - Not: `widget/TripWidget.kt` (`TripWidget` çizim + `TripWidgetProvider`), `widget/WidgetPorts.kt` (saf, testli:
+    `WidgetPortsTest`). Kaynaklar: `res/layout/widget_trip.xml` (iki kap: `widget_idle` / `widget_active`),
+    `res/layout/widget_trip_preview.xml` (Android 12+ önizleme), `res/xml/trip_widget_info.xml` (250x110 dp = 4x2,
+    `targetCell 4x2`, `resizeMode horizontal|vertical`, açıklama "Atasoy Sefer — hızlı sefer"), `res/values/widget.xml`
+    (metinler + `WidgetPortButton/WidgetActionButton` stilleri), `res/drawable/widget_*.xml` (zemin, buton, hap).
+    Manifest'te `.widget.TripWidgetProvider` alıcısı. DİKKAT: RemoteViews düzeninde düz `<View>` kullanmayın (eski
+    sürümlerde desteklenmez); arka plan değişimi `setInt(id, "setBackgroundResource", ...)` ile.
 - [ ] Sefer yok: en çok 4 liman butonu + "Diğer" (uygulamayı açar); tık → MainActivity extra ile sefer başlatır (Android 14 FGS kuralı)
 - [ ] Sefer var: hedef, durum, geçen süre (Chronometer), VARDIM / Limandan çık / Seferi bitir (bildirim aksiyonlarıyla aynı yol)
 - [ ] Durum değişince + uygulama açılışında widget yenilenir
