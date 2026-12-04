@@ -163,7 +163,12 @@ geçen ay karşılaştırması), aylık PDF aynı stilde. Haritayı haftalık PD
     `PortsCard` (renkli yatay çubuklar, sefer + %), `AccountCard`, `PaymentsCard` (tarih + not + yeşil tutar + sil,
     "Ödeme aldım" korundu). Eski hata düzeltildi: grafikte "bugün" artık gün başlangıç saatiyle hesaplanıyor.
     CI: run 47278252441 yeşil. Cihazda denenmeli: küçük ekranda (Tecno) üç karşılaştırma kutusunun sığması.
-- [ ] 6. version.properties 1.2.0 + README "1.2.0 notları" + CI yeşil
+- [x] 6. version.properties 1.2.0 + README "1.2.0 notları" + CI yeşil
+  - Not: `VERSION_NAME=1.2.0`; README › "1.2.0 notları" + özellik tablosu (Kazanç, PDF) güncellendi; AGENTS.md'ye
+    Insights/PdfStyle notu. CI: run 47278613847 (debug + testler + imzasız release) yeşil.
+  - Kalan (Codex / sonraki oturum): cihazda haftalık + aylık PDF'i aç ve yazdır (siyah-beyaz okunurluk, çok sayfalı
+    ayda tablo başlığı tekrarı), Kazanç ekranını Samsung + Tecno'da dene. Sorun yoksa `rapor-kazanc-yenileme` →
+    `main` fast-forward + tek push → Release "Atasoy Sefer 1.2.0 (kararlı)". main'e Claude push ETMEDİ (koordinatör birleştirir).
 
 ## Sonraki sürüm için fikirler (kullanıcı henüz seçmedi)
 - Masraf takibi (yakıt, otoyol, köprü, yemek) → kazançta net, PDF'te döküm
