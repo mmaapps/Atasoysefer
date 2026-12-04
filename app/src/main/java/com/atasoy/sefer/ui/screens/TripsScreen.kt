@@ -85,6 +85,7 @@ fun TripsScreen(nav: NavHostController) {
     val c = ctx.container
     val scope = rememberCoroutineScope()
     val trips by remember { c.trips.history(1000) }.collectAsStateWithLifecycle(emptyList())
+    val photoCounts by c.photos.counts.collectAsStateWithLifecycle(emptyMap())
     val settings by c.settings.settings.collectAsStateWithLifecycle(AppSettings())
     val grouped = remember(trips, settings.gunBaslangicSaati) {
         trips.groupBy { WorkDay.dateOf(it.baslangicZamani, settings.gunBaslangicSaati) }
@@ -147,6 +148,7 @@ fun TripsScreen(nav: NavHostController) {
                 ) {
                     TripRow(
                         t,
+                        photoCount = photoCounts[t.id] ?: 0,
                         onClick = { nav.navigate(if (t.durum.isActive) Routes.ACTIVE else Routes.trip(t.id)) { launchSingleTop = true } },
                         onLongClick = { menuFor = t },
                     )
@@ -198,7 +200,7 @@ fun TripsScreen(nav: NavHostController) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TripRow(t: Trip, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun TripRow(t: Trip, photoCount: Int, onClick: () -> Unit, onLongClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -212,7 +214,8 @@ private fun TripRow(t: Trip, onClick: () -> Unit, onLongClick: () -> Unit) {
             Text(t.hedefAdi, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val times = "${TrFormat.time(t.baslangicZamani)} → ${TrFormat.time(t.varisZamani)} · bekleme ${TrFormat.duration(t.beklemeMs)}"
             Text(times, color = C.Muted, fontSize = 12.sp)
-            t.konteynerNo?.let { Text(it, color = C.Muted, fontSize = 12.sp) }
+            val extra = listOfNotNull(t.konteynerNo, if (photoCount > 0) "📷 $photoCount" else null)
+            if (extra.isNotEmpty()) Text(extra.joinToString(" · "), color = C.Muted, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
             when {
@@ -309,6 +312,7 @@ fun TripDetailScreen(id: Long, nav: NavHostController) {
                 InfoRow("Not", t.notMetni ?: "—", onClick = { editInfo = true })
                 t.hedefAciklama?.let { InfoRow("Açıklama", it) }
             }
+            TripPhotosSection(t.id, Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton("Düzenle", { editInfo = true }, Modifier.weight(1f), icon = Icons.Filled.Edit)
                 SecondaryButton(

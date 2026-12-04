@@ -279,6 +279,8 @@ fun ActiveTripScreen(nav: NavHostController) {
                 SecondaryButton(if (trip.notMetni != null) "Notu düzenle" else "Not ekle", { editNote = true }, Modifier.weight(1f), icon = Icons.Filled.Edit)
             }
 
+            TripPhotosSection(trip.id, Modifier.fillMaxWidth())
+
             if (busy) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(color = C.Amber)

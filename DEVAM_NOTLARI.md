@@ -70,7 +70,15 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
     `app/schemas/com.atasoy.sefer.data.AppDatabase/2.json` ile SQL'i birebir karşılaştırır (şema dosyaları repoda
     değil, derlemede üretilir). `PhotoDao` + `data/PhotoRepository.kt` (`forTrip` Flow, `counts`, add/get/delete),
     `AppContainer.photos`. Sonraki şema değişikliği: version 3 + `MIGRATION_2_3` + `DbSchema`'ya SQL + test.
-- [ ] Aktif sefer + sefer detayında "Fotoğraf çek" / "Galeriden ekle", küçük resimler, tam ekran, silme onayı
+- [x] Aktif sefer + sefer detayında "Fotoğraf çek" / "Galeriden ekle", küçük resimler, tam ekran, silme onayı
+  - Not: `ui/screens/TripPhotos.kt` → `TripPhotosSection(tripId)` (ActiveTripScreen'de konteyner/not satırının altında,
+    TripDetailScreen'de bilgi kartının altında). Tür çipi Konteyner/İrsaliye/Diğer (rememberSaveable). "Fotoğraf çek" =
+    `ActivityResultContracts.TakePicture` + `PhotoStore.newCameraFile/uriFor` (hedef yol rememberSaveable: kamera
+    açıkken süreç ölse de sonuç işlenir; dosya doluysa kabul edilir). "Galeriden ekle" = `PickMultipleVisualMedia(10)`
+    (yalnız resim). İçe aktarma `appScope`'ta (ekrandan çıkılsa da biter), sonuç Türkçe tost. Android 8–9'da önce
+    depolama izni istenir (verilmezse yalnızca galeri aynası atlanır). Küçük resim 88 dp, `produceState` + IO;
+    dokun → tam ekran `Dialog` (iki parmak yakınlaştırma), basılı tut / "Sil" → `ConfirmDialog`. Seferler listesinde
+    `📷 N` (`PhotoRepository.counts`). Cihazda denenmeli: Samsung/Tecno kamera dönüşü, galeri seçici.
 - [x] filesDir/photos/<tripId>/ + MediaStore Pictures/AtasoySefer/ aynası, JPEG ≤2000px, EXIF yönü doğru
   - Not: `photo/PhotoStore.kt` (`AppContainer.photoStore`). `import(tripId, uri, kind)`: önce sınırlar okunur,
     `inSampleSize` ile örneklenip uzun kenar ≤2000 px'e indirilir, EXIF yönü (platform `android.media.ExifInterface`)
