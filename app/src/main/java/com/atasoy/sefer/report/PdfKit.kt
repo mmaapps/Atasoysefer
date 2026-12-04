@@ -19,7 +19,11 @@ class PdfKit(
     val h = 842
     val m = 32f
     val contentWidth = w - 2 * m
-    private val bottom = h - m - 22f
+    /** Icerigin inebilecegi en alt y (alt bilginin ustu). */
+    val bottom = h - m - 22f
+
+    /** Ilk (sayfa sayma) gecisi mi? Bu geciste agir isler (harita karolari) atlanabilir; yerlesim ayni kalmali. */
+    val isDryRun: Boolean get() = totalPages <= 0
 
     private var page: PdfDocument.Page? = null
     lateinit var canvas: Canvas

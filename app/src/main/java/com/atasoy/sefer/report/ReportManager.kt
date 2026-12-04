@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -34,6 +35,7 @@ import com.atasoy.sefer.data.counted
 import com.atasoy.sefer.data.totalDistanceM
 import com.atasoy.sefer.data.yolSuresiMs
 import com.atasoy.sefer.domain.TripPhase
+import com.atasoy.sefer.domain.TrackThinner
 import com.atasoy.sefer.domain.TripStatus
 import com.atasoy.sefer.domain.WorkDay
 import kotlinx.coroutines.Dispatchers
@@ -42,14 +44,31 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.time.LocalDate
-import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 
 data class ReportFile(val file: File, val savedPath: String?)
 
 /** Haftalik sefer raporu, guzergah PDF'i ve aylik ozet. android.graphics.pdf.PdfDocument ile, ek kutuphane yok. */
 class ReportManager(private val ctx: Context, private val c: AppContainer) {
+
+    private companion object {
+        /** Sefer sayfasindaki harita kutusu yuksekligi (pt). A4 = 595 x 842 pt. */
+        const val ROUTE_MAP_H = 480f
+        const val OVERVIEW_MAP_H = 520f
+        const val GAP_MS = 5 * 60_000L
+        const val THIN_M = 15.0
+        const val THIN_OVERVIEW_M = 30.0
+        val COLOR_GIDIS = 0xFF1FA971.toInt()
+        val COLOR_LIMAN = 0xFF2F7FD8.toInt()
+        val COLOR_DONUS = 0xFFE08A00.toInt()
+        val COLOR_GAP = 0xFF8A96A6.toInt()
+        val TRIP_COLORS = intArrayOf(
+            0xFFE53935.toInt(), 0xFF1E88E5.toInt(), 0xFF43A047.toInt(), 0xFFFB8C00.toInt(),
+            0xFF8E24AA.toInt(), 0xFF00897B.toInt(), 0xFF6D4C41.toInt(), 0xFFD81B60.toInt(),
+            0xFF3949AB.toInt(), 0xFF7CB342.toInt(), 0xFF00ACC1.toInt(), 0xFFF4511E.toInt(),
+        )
+    }
 
     private fun footer(): String = "Atasoy Sefer · oluşturma: ${TrFormat.dateTime(System.currentTimeMillis())}"
 
@@ -220,8 +239,14 @@ class ReportManager(private val ctx: Context, private val c: AppContainer) {
         val s = c.settings.get()
         val sum = c.earnings.load(weekStart, weekStart.plusDays(7), s.gunBaslangicSaati)
         val trips = sum.allTrips.filter { it.durum == TripStatus.TAMAMLANDI }.sortedBy { it.baslangicZamani }
+        // Eski seferler dahil: rota her zaman kayitli GPS noktalarindan cizilir (veri degisikligi yok).
         val pts = trips.associate { it.id to c.db.locationDao().getValid(it.id) }
-        val f = render("Guzergah_${weekStart}.pdf") { k -> drawRoutePages(k, trips, pts, s, TrFormat.weekRange(weekStart)) }
+        val tiles = MapTiles()
+        val range = TrFormat.weekRange(weekStart)
+        val f = render("Guzergah_${weekStart}.pdf") { k ->
+            if (trips.isNotEmpty()) drawWeekOverview(k, trips, pts, s, range, tiles)
+            drawRoutePages(k, trips, pts, s, range, tiles)
+        }
         save(f)
     }
 
@@ -229,11 +254,22 @@ class ReportManager(private val ctx: Context, private val c: AppContainer) {
         val s = c.settings.get()
         val t = c.trips.get(tripId) ?: throw IllegalStateException("Sefer bulunamadı")
         val pts = mapOf(t.id to c.db.locationDao().getValid(t.id))
-        val f = render("Guzergah_sefer_${t.id}.pdf") { k -> drawRoutePages(k, listOf(t), pts, s, TrFormat.date(t.baslangicZamani)) }
+        val tiles = MapTiles()
+        val f = render("Guzergah_sefer_${t.id}.pdf") { k -> drawRoutePages(k, listOf(t), pts, s, TrFormat.date(t.baslangicZamani), tiles) }
         save(f)
     }
 
-    private fun drawRoutePages(k: PdfKit, trips: List<Trip>, pts: Map<Long, List<LocationPoint>>, s: AppSettings, range: String) {
+    /** Ilk (sayma) geciste karo cekilmez; ikinci geciste ayni [tiles] oturumu kullanilir. */
+    private fun tilesFor(k: PdfKit, tiles: MapTiles): MapTiles? = if (k.isDryRun) null else tiles
+
+    private fun drawRoutePages(
+        k: PdfKit,
+        trips: List<Trip>,
+        pts: Map<Long, List<LocationPoint>>,
+        s: AppSettings,
+        range: String,
+        tiles: MapTiles,
+    ) {
         if (trips.isEmpty()) {
             k.newPage()
             header(k, "Güzergah Haritası", range, s)
@@ -244,131 +280,353 @@ class ReportManager(private val ctx: Context, private val c: AppContainer) {
             k.newPage()
             header(k, "Güzergah Haritası", range, s)
             k.y += 6f
-            k.canvas.drawText("Sefer ${i + 1} / ${trips.size} · ${TrFormat.dayShort(WorkDay.dateOf(t.baslangicZamani, s.gunBaslangicSaati))} · ${t.hedefAdi}", k.m, k.y + 10f, k.h2)
+            val title = "Sefer ${i + 1} / ${trips.size} · ${TrFormat.dayShort(WorkDay.dateOf(t.baslangicZamani, s.gunBaslangicSaati))} · ${t.hedefAdi}"
+            k.canvas.drawText(k.ellipsize(title, k.h2, k.contentWidth), k.m, k.y + 10f, k.h2)
             k.y += 20f
-            val box = RectF(k.m, k.y, k.w - k.m, k.y + 400f)
-            drawRoute(k, box, t, pts[t.id].orEmpty())
-            k.y = box.bottom + 8f
-            k.canvas.drawText("Yeşil: gidiş · Mavi: liman içi · Turuncu: dönüş · Gri kesik: GPS kesintisi. Rota telefonun GPS kaydından çizilmiştir.", k.m, k.y + 8f, k.small)
-            k.y += 16f
-            k.row("Çıkış", TrFormat.dateTime(t.baslangicZamani))
-            k.row("Limana varış", t.varisZamani?.let { TrFormat.time(it) } ?: "—")
-            k.row("Limandan çıkış", t.limanCikisZamani?.let { TrFormat.time(it) } ?: "—")
-            k.row("Sefer bitişi", t.bitisZamani?.let { TrFormat.time(it) } ?: "—")
-            k.row("Yol süresi (gidiş)", TrFormat.duration(t.yolSuresiMs))
-            k.row("Limanda bekleme", TrFormat.duration(t.beklemeMs))
-            k.row("Mesafe", "Gidiş ${TrFormat.km(t.gidisMesafeM)} · Dönüş ${TrFormat.km(t.donusMesafeM)} · Toplam ${TrFormat.km(t.totalDistanceM)}")
-            k.row("Ücret", if (t.counted) "${Money.format(t.ucretKurus ?: 0)} (${t.donemSirasi ?: "-"}. sefer)" else "dahil değil")
-            t.konteynerNo?.let { k.row("Konteyner no", it) }
-            t.hedefAciklama?.let { k.row("Açıklama", it) }
-            t.notMetni?.let { k.row("Not", it) }
-            if (t.kesintiSayisi > 0) k.row("GPS/servis kesintisi", "${t.kesintiSayisi} kez")
+            val box = RectF(k.m, k.y, k.w - k.m, k.y + ROUTE_MAP_H)
+            try {
+                drawRoute(k, box, t, pts[t.id].orEmpty(), tilesFor(k, tiles))
+            } catch (e: Exception) {
+                AppLog.w("Report", "Rota cizilemedi", e)
+            }
+            k.y = box.bottom + 6f
+            phaseLegend(k)
+            val items = buildList {
+                add("Çıkış" to TrFormat.dateTime(t.baslangicZamani))
+                add("Limana varış" to (t.varisZamani?.let { TrFormat.time(it) } ?: "—"))
+                add("Limandan çıkış" to (t.limanCikisZamani?.let { TrFormat.time(it) } ?: "—"))
+                add("Sefer bitişi" to (t.bitisZamani?.let { TrFormat.time(it) } ?: "—"))
+                add("Yol süresi (gidiş)" to TrFormat.duration(t.yolSuresiMs))
+                add("Limanda bekleme" to TrFormat.duration(t.beklemeMs))
+                add("Gidiş / dönüş" to "${TrFormat.km(t.gidisMesafeM)} / ${TrFormat.km(t.donusMesafeM)}")
+                add("Toplam mesafe" to TrFormat.km(t.totalDistanceM))
+                add("Ücret" to if (t.counted) "${Money.format(t.ucretKurus ?: 0)} (${t.donemSirasi ?: "-"}. sefer)" else "dahil değil")
+                t.konteynerNo?.let { add("Konteyner no" to it) }
+                if (t.kesintiSayisi > 0) add("GPS/servis kesintisi" to "${t.kesintiSayisi} kez")
+            }
+            gridRows(k, items)
+            t.hedefAciklama?.let { k.row("Açıklama", k.ellipsize(it, k.bodyBold, k.contentWidth - 80f)) }
+            t.notMetni?.let { k.row("Not", k.ellipsize(it, k.bodyBold, k.contentWidth - 80f)) }
         }
     }
 
-    private fun drawRoute(k: PdfKit, box: RectF, t: Trip, points: List<LocationPoint>) {
-        val cv = k.canvas
-        k.box(box.left, box.top, box.width(), box.height(), 0xFFEEF1F5.toInt())
-        val coords = buildList {
-            points.forEach { add(it.lat to it.lng) }
-            if (t.baslangicLat != null && t.baslangicLng != null) add(t.baslangicLat to t.baslangicLng)
-            if (t.varisLat != null && t.varisLng != null) add(t.varisLat to t.varisLng)
-            if (t.bitisLat != null && t.bitisLng != null) add(t.bitisLat to t.bitisLng)
+    /** Iki sutunlu etiket/deger satirlari (harita sayfasinda yer kazanmak icin). */
+    private fun gridRows(k: PdfKit, items: List<Pair<String, String>>) {
+        val colW = (k.contentWidth - 20f) / 2
+        items.chunked(2).forEach { pair ->
+            k.ensure(16f)
+            k.y += 13f
+            pair.forEachIndexed { col, (label, value) ->
+                val x0 = k.m + col * (colW + 20f)
+                k.canvas.drawText(label, x0, k.y, k.body)
+                val vw = colW - k.body.measureText(label) - 10f
+                k.textRight(k.ellipsize(value, k.bodyBold, vw), x0 + colW, k.y, k.bodyBold)
+            }
+            k.y += 3f
+            k.canvas.drawLine(k.m, k.y, k.w - k.m, k.y, k.line)
         }
-        if (coords.isEmpty()) {
+    }
+
+    /** Harita altinda renk aciklamasi (cizgi ornekleriyle). */
+    private fun phaseLegend(k: PdfKit) {
+        val cv = k.canvas
+        val base = k.y + 9f
+        var x = k.m
+        val items = listOf(
+            COLOR_GIDIS to "Gidiş",
+            COLOR_LIMAN to "Liman içi",
+            COLOR_DONUS to "Dönüş",
+            COLOR_GAP to "GPS kesintisi",
+        )
+        for ((color, label) in items) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                strokeWidth = if (color == COLOR_GAP) 1.6f else 3.4f
+                strokeCap = Paint.Cap.ROUND
+                if (color == COLOR_GAP) pathEffect = DashPathEffect(floatArrayOf(4f, 3f), 0f)
+            }
+            cv.drawLine(x, base - 3f, x + 18f, base - 3f, p)
+            x += 22f
+            cv.drawText(label, x, base, k.small)
+            x += k.small.measureText(label) + 12f
+        }
+        val src = "GPS kaydından çizildi"
+        k.textRight(k.ellipsize(src, k.small, k.w - k.m - x), k.w - k.m, base, k.small)
+        k.y += 14f
+    }
+
+    private fun phaseColor(p: TripPhase): Int = when (p) {
+        TripPhase.GIDIS -> COLOR_GIDIS
+        TripPhase.LIMAN -> COLOR_LIMAN
+        TripPhase.DONUS -> COLOR_DONUS
+    }
+
+    private fun isGap(a: LocationPoint, b: LocationPoint) = b.zaman - a.zaman > GAP_MS
+
+    private class Seg(val ax: Float, val ay: Float, val bx: Float, val by: Float, val color: Int, val gap: Boolean)
+
+    /** Seyreltilmis cizim parcalari: >= 15 m hareket; faz degisimi ve GPS kesintisi sinirlari korunur. */
+    private fun segments(frame: MapFrame, points: List<LocationPoint>, colorOf: (LocationPoint) -> Int, minDistM: Double): List<Seg> {
+        if (points.size < 2) return emptyList()
+        val keep = TrackThinner.keepIndices(points, minDistM, { it.lat }, { it.lng }) { a, b -> a.faz != b.faz || isGap(a, b) }
+        return keep.zipWithNext().map { (ia, ib) ->
+            val a = points[ia]
+            val b = points[ib]
+            Seg(frame.x(a.lng), frame.y(a.lat), frame.x(b.lng), frame.y(b.lat), colorOf(b), ib == ia + 1 && isGap(a, b))
+        }
+    }
+
+    /** Beyaz kenarli kalin cizgi + kesik gri GPS kesintileri + yon oklari. */
+    private fun drawTrack(cv: Canvas, segs: List<Seg>, width: Float = 3.6f, gapColor: Int = COLOR_GAP, arrows: Int = -1) {
+        if (segs.isEmpty()) return
+        val casing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0xFFFFFFFF.toInt()
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        for (sg in segs) {
+            casing.strokeWidth = if (sg.gap) 3.4f else width + 2.8f
+            cv.drawLine(sg.ax, sg.ay, sg.bx, sg.by, casing)
+        }
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = width
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        // Ayni renkteki ardisik parcalar tek Path (duzgun birlesim).
+        var path: Path? = null
+        var pathColor = 0
+        fun flush() {
+            path?.let {
+                line.color = pathColor
+                cv.drawPath(it, line)
+            }
+            path = null
+        }
+        for (sg in segs) {
+            if (sg.gap) {
+                flush()
+                continue
+            }
+            val p = path
+            if (p == null || pathColor != sg.color) {
+                flush()
+                pathColor = sg.color
+                path = Path().apply {
+                    moveTo(sg.ax, sg.ay)
+                    lineTo(sg.bx, sg.by)
+                }
+            } else {
+                p.lineTo(sg.bx, sg.by)
+            }
+        }
+        flush()
+        val dashed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+            color = gapColor
+            pathEffect = DashPathEffect(floatArrayOf(4f, 3f), 0f)
+        }
+        for (sg in segs) if (sg.gap) cv.drawLine(sg.ax, sg.ay, sg.bx, sg.by, dashed)
+
+        // Yon oklari: cizgi boyunca esit aralikli.
+        val solid = segs.filter { !it.gap }
+        val lens = solid.map { hypot(it.bx - it.ax, it.by - it.ay) }
+        val total = lens.sum()
+        if (total < 60f) return
+        val n = if (arrows >= 0) arrows else (total / 110f).toInt().coerceIn(2, 8)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.1f
+            strokeJoin = Paint.Join.ROUND
+        }
+        var idx = 0
+        var acc = 0f
+        for (j in 0 until n) {
+            val target = total * (j + 0.5f) / n
+            while (idx < solid.size - 1 && acc + lens[idx] < target) {
+                acc += lens[idx]
+                idx++
+            }
+            val sg = solid[idx]
+            val len = lens[idx]
+            if (len < 0.5f) continue
+            val f = ((target - acc) / len).coerceIn(0f, 1f)
+            val cx = sg.ax + (sg.bx - sg.ax) * f
+            val cy = sg.ay + (sg.by - sg.ay) * f
+            val ux = (sg.bx - sg.ax) / len
+            val uy = (sg.by - sg.ay) / len
+            val tri = Path().apply {
+                moveTo(cx + ux * 5f, cy + uy * 5f)
+                lineTo(cx - ux * 3.5f - uy * 3.8f, cy - uy * 3.5f + ux * 3.8f)
+                lineTo(cx - ux * 3.5f + uy * 3.8f, cy - uy * 3.5f - ux * 3.8f)
+                close()
+            }
+            edge.color = sg.color
+            cv.drawPath(tri, fill)
+            cv.drawPath(tri, edge)
+        }
+    }
+
+    private fun drawRoute(k: PdfKit, box: RectF, t: Trip, points: List<LocationPoint>, tiles: MapTiles?) {
+        val cv = k.canvas
+        val lats = buildList {
+            points.forEach { add(it.lat) }
+            t.baslangicLat?.let { if (t.baslangicLng != null) add(it) }
+            t.varisLat?.let { if (t.varisLng != null) add(it) }
+            t.bitisLat?.let { if (t.bitisLng != null) add(it) }
+        }
+        val lngs = buildList {
+            points.forEach { add(it.lng) }
+            t.baslangicLng?.let { if (t.baslangicLat != null) add(it) }
+            t.varisLng?.let { if (t.varisLat != null) add(it) }
+            t.bitisLng?.let { if (t.bitisLat != null) add(it) }
+        }
+        val frame = MapFrame.fit(box, lats, lngs)
+        if (frame == null) {
+            k.box(box.left, box.top, box.width(), box.height(), 0xFFEEF1F5.toInt())
             val msg = "Bu sefer için konum kaydı yok"
             cv.drawText(msg, box.centerX() - k.body.measureText(msg) / 2, box.centerY(), k.body)
             return
         }
-        val minLat = coords.minOf { it.first }
-        val maxLat = coords.maxOf { it.first }
-        val minLng = coords.minOf { it.second }
-        val maxLng = coords.maxOf { it.second }
-        val lat0 = (minLat + maxLat) / 2
-        val kx = cos(Math.toRadians(lat0))
-        // Esdikdortgen projeksiyon: x = lng*cos(lat0), y = -lat
-        val spanX = max((maxLng - minLng) * kx, 1e-4)
-        val spanY = max(maxLat - minLat, 1e-4)
-        val pad = 24f
-        val scale = min((box.width() - 2 * pad) / spanX, (box.height() - 2 * pad) / spanY)
-        val offX = box.left + (box.width() - spanX * scale).toFloat() / 2
-        val offY = box.top + (box.height() - spanY * scale).toFloat() / 2
-        fun px(lng: Double) = (offX + (lng - minLng) * kx * scale).toFloat()
-        fun py(lat: Double) = (offY + (maxLat - lat) * scale).toFloat()
+        val mapOk = frame.drawBase(cv, tiles)
+        cv.save()
+        cv.clipRect(box)
+        drawTrack(cv, segments(frame, points, { phaseColor(it.faz) }, THIN_M))
 
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.6f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        val gapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.5f
-            color = 0xFF9AA7B8.toInt()
-            pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f, 4f), 0f)
-        }
-        for (i in 1 until points.size) {
-            val a = points[i - 1]
-            val b = points[i]
-            val gap = b.zaman - a.zaman > 5 * 60_000
-            val p = if (gap) {
-                gapPaint
-            } else {
-                paint.apply {
-                    color = when (b.faz) {
-                        TripPhase.GIDIS -> 0xFF1FA971.toInt()
-                        TripPhase.LIMAN -> 0xFF2F7FD8.toInt()
-                        TripPhase.DONUS -> 0xFFE08A00.toInt()
-                    }
-                }
-            }
-            cv.drawLine(px(a.lng), py(a.lat), px(b.lng), py(b.lat), p)
-        }
-        fun marker(lat: Double?, lng: Double?, color: Int, letter: String, label: String) {
+        fun marker(lat: Double?, lng: Double?, color: Int, letter: String, label: String, below: Boolean) {
             if (lat == null || lng == null) return
-            val x = px(lng)
-            val y = py(lat)
-            val f = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-            cv.drawCircle(x, y, 8f, f)
+            val x = frame.x(lng)
+            val y = frame.y(lat)
+            cv.drawCircle(x, y, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = 0xFFFFFFFF.toInt() })
+            cv.drawCircle(x, y, 7.6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
             val tp = PdfKit.paint(8f, bold = true, color = 0xFFFFFFFF.toInt())
             cv.drawText(letter, x - tp.measureText(letter) / 2, y + 3f, tp)
-            val lp = PdfKit.paint(8.5f, bold = true)
-            val lx = min(x + 11f, box.right - lp.measureText(label) - 4f)
-            cv.drawText(label, lx, y - 9f, lp)
+            frame.label(cv, label, x, y, below)
         }
         val first = points.firstOrNull()
         val last = points.lastOrNull()
-        marker(t.baslangicLat ?: first?.lat, t.baslangicLng ?: first?.lng, 0xFF1FA971.toInt(), "Ç", "Çıkış ${TrFormat.time(t.baslangicZamani)}")
-        marker(t.varisLat, t.varisLng, 0xFF2F7FD8.toInt(), "L", "${t.hedefAdi} ${TrFormat.time(t.varisZamani)}")
-        marker(t.bitisLat ?: last?.lat, t.bitisLng ?: last?.lng, 0xFFD64545.toInt(), "B", "Bitiş ${TrFormat.time(t.bitisZamani)}")
+        marker(t.baslangicLat ?: first?.lat, t.baslangicLng ?: first?.lng, COLOR_GIDIS, "Ç", "Çıkış ${TrFormat.time(t.baslangicZamani)}", false)
+        marker(t.bitisLat ?: last?.lat, t.bitisLng ?: last?.lng, 0xFFD64545.toInt(), "B", "Bitiş ${TrFormat.time(t.bitisZamani)}", true)
+        marker(t.varisLat, t.varisLng, COLOR_LIMAN, "L", "${t.hedefAdi} ${TrFormat.time(t.varisZamani)}", false)
+        cv.restore()
+        frame.drawDecorations(cv, mapOk, showNote = !k.isDryRun)
+    }
 
-        // Olcek cubugu
-        val metersPerPx = 111_320.0 / scale
-        val target = metersPerPx * 100
-        val nice = listOf(100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10_000.0, 20_000.0, 50_000.0).firstOrNull { it >= target * 0.6 } ?: 50_000.0
-        val barPx = (nice / metersPerPx).toFloat().coerceAtMost(box.width() / 2)
-        val sy = box.bottom - 12f
-        val sp = Paint().apply {
-            color = 0xFF111418.toInt()
-            strokeWidth = 1.5f
+    // ---------------- Haftalik guzergah ozeti ----------------
+
+    private fun drawWeekOverview(
+        k: PdfKit,
+        trips: List<Trip>,
+        pts: Map<Long, List<LocationPoint>>,
+        s: AppSettings,
+        range: String,
+        tiles: MapTiles,
+    ) {
+        k.newPage()
+        header(k, "Haftalık Güzergah Özeti", range, s)
+        k.y += 4f
+        val rows = (trips.size + 1) / 2
+        val legendH = 30f + rows * 14f
+        val mapH = (k.bottom - k.y - legendH).coerceIn(260f, OVERVIEW_MAP_H)
+        val box = RectF(k.m, k.y, k.w - k.m, k.y + mapH)
+        val cv = k.canvas
+        val tripPts = trips.map { t -> pts[t.id].orEmpty() }
+        val lats = buildList {
+            trips.forEachIndexed { i, t ->
+                tripPts[i].forEach { add(it.lat) }
+                if (t.varisLat != null && t.varisLng != null) add(t.varisLat)
+            }
         }
-        cv.drawLine(box.left + 12f, sy, box.left + 12f + barPx, sy, sp)
-        cv.drawLine(box.left + 12f, sy - 4, box.left + 12f, sy + 2, sp)
-        cv.drawLine(box.left + 12f + barPx, sy - 4, box.left + 12f + barPx, sy + 2, sp)
-        val lbl = if (nice >= 1000) "${(nice / 1000).toInt()} km" else "${nice.toInt()} m"
-        cv.drawText(lbl, box.left + 16f + barPx, sy + 3f, k.small)
-        // Kuzey oku
-        val nx = box.right - 18f
-        val ny = box.top + 14f
-        val path = Path().apply {
-            moveTo(nx, ny)
-            lineTo(nx - 5f, ny + 12f)
-            lineTo(nx + 5f, ny + 12f)
-            close()
+        val lngs = buildList {
+            trips.forEachIndexed { i, t ->
+                tripPts[i].forEach { add(it.lng) }
+                if (t.varisLat != null && t.varisLng != null) add(t.varisLng)
+            }
         }
-        cv.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111418.toInt() })
-        cv.drawText("K", nx - 3f, ny + 23f, k.small)
+        try {
+            val frame = MapFrame.fit(box, lats, lngs)
+            if (frame == null) {
+                k.box(box.left, box.top, box.width(), box.height(), 0xFFEEF1F5.toInt())
+                val msg = "Bu hafta için konum kaydı yok"
+                cv.drawText(msg, box.centerX() - k.body.measureText(msg) / 2, box.centerY(), k.body)
+            } else {
+                val mapOk = frame.drawBase(cv, tilesFor(k, tiles))
+                cv.save()
+                cv.clipRect(box)
+                trips.forEachIndexed { i, t ->
+                    val color = TRIP_COLORS[i % TRIP_COLORS.size]
+                    drawTrack(cv, segments(frame, tripPts[i], { color }, THIN_OVERVIEW_M), width = 3f, gapColor = color, arrows = 0)
+                }
+                // Liman noktalari
+                for (t in trips) {
+                    val la = t.varisLat ?: continue
+                    val lo = t.varisLng ?: continue
+                    val x = frame.x(lo)
+                    val y = frame.y(la)
+                    cv.drawCircle(x, y, 4.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
+                    cv.drawCircle(x, y, 3.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_LIMAN })
+                }
+                // Numaralar: her seferin rotasi uzerinde farkli bir noktada (ust uste binmesin)
+                trips.forEachIndexed { i, t ->
+                    val p = tripPts[i]
+                    val (la, lo) = when {
+                        p.isNotEmpty() -> {
+                            val f = 0.12 + 0.76 * (if (trips.size <= 1) 0.5 else i.toDouble() / (trips.size - 1))
+                            val q = p[(f * (p.size - 1)).toInt().coerceIn(0, p.size - 1)]
+                            q.lat to q.lng
+                        }
+                        t.varisLat != null && t.varisLng != null -> t.varisLat to t.varisLng
+                        else -> return@forEachIndexed
+                    }
+                    val x = frame.x(lo)
+                    val y = frame.y(la)
+                    val color = TRIP_COLORS[i % TRIP_COLORS.size]
+                    cv.drawCircle(x, y, 8.6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = 0xFFFFFFFF.toInt() })
+                    cv.drawCircle(x, y, 7.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+                    val num = "${i + 1}"
+                    val tp = PdfKit.paint(if (num.length > 1) 7f else 8f, bold = true, color = 0xFFFFFFFF.toInt())
+                    cv.drawText(num, x - tp.measureText(num) / 2, y + 3f, tp)
+                }
+                cv.restore()
+                frame.drawDecorations(cv, mapOk, showNote = !k.isDryRun)
+            }
+        } catch (e: Exception) {
+            AppLog.w("Report", "Haftalik ozet haritasi cizilemedi", e)
+        }
+        k.y = box.bottom + 6f
+        val totalKm = trips.sumOf { it.totalDistanceM }
+        k.canvas.drawText(
+            k.ellipsize("Toplam ${trips.size} sefer · ${TrFormat.km(totalKm)} · Her renk bir sefer; numaralar rota üzerindedir. Ayrıntılar sonraki sayfalarda.", k.small, k.contentWidth),
+            k.m, k.y + 8f, k.small,
+        )
+        k.y += 12f
+        // Numarali aciklama (2 sutun)
+        val colW = (k.contentWidth - 16f) / 2
+        trips.chunked(2).forEachIndexed { r, pair ->
+            k.ensure(14f)
+            k.y += 11f
+            pair.forEachIndexed { col, t ->
+                val i = r * 2 + col
+                val x0 = k.m + col * (colW + 16f)
+                val color = TRIP_COLORS[i % TRIP_COLORS.size]
+                val sw = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.color = color
+                    strokeWidth = 3.4f
+                    strokeCap = Paint.Cap.ROUND
+                }
+                k.canvas.drawLine(x0, k.y - 3f, x0 + 12f, k.y - 3f, sw)
+                val d = WorkDay.dateOf(t.baslangicZamani, s.gunBaslangicSaati)
+                val gun = TrFormat.GUNLER_KISA[d.dayOfWeek.value - 1]
+                val gps = if (tripPts[i].isEmpty()) " · GPS yok" else ""
+                val txt = "${i + 1} · $gun · ${t.hedefAdi} · ${TrFormat.time(t.baslangicZamani)}–${TrFormat.time(t.bitisZamani)} · ${TrFormat.km(t.totalDistanceM)}$gps"
+                k.canvas.drawText(k.ellipsize(txt, k.body, colW - 18f), x0 + 17f, k.y, k.body)
+            }
+            k.y += 3f
+        }
     }
 
     // ---------------- Aylik ----------------

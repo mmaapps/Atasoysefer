@@ -10,13 +10,21 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
 - [x] domain/: Web Mercator matematiği + zoom seçimi + birim testleri
   - Not: `domain/WebMercator.kt` (`WebMercator` lat/lng ↔ dünya pikseli/karo, `Viewport`, `fit()` zoom seçimi + ≤ maxTiles
     için zoom düşürme; `TrackThinner.keepIndices` nokta seyreltme). Testler: `app/src/test/.../WebMercatorTest.kt` (9 test).
-- [ ] report/MapTiles.kt: osmdroid önbelleği → yoksa MAPNIK indir (User-Agent), ≤30 karo, hata olursa düz çizime dön + not
-- [ ] drawRoute: harita altlığı, beyaz kenarlı kalın çizgi, yön okları, Ç/L/B işaretleri, ölçek, kuzey, "© OpenStreetMap katkıcıları"
-- [ ] Daha büyük harita kutusu
-- [ ] Haftalık PDF'e ilk sayfa "Haftalık Güzergah Özeti" (tüm seferler tek haritada, renkli + numaralı açıklama)
+- [x] report/MapTiles.kt: osmdroid önbelleği → yoksa MAPNIK indir (User-Agent), ≤30 karo, hata olursa düz çizime dön + not
+  - Not: `MapTiles` (rapor başına bir oturum; önbellek `SqlTileWriter.getTileCursor`, indirme HttpURLConnection 5/8 sn,
+    indirilen karo `saveFile` ile önbelleğe; 2 ardışık hata/UnknownHost → o rapor için çevrimdışı; 45 sn indirme bütçesi).
+    `MapFrame`: kutu + Viewport, altlık, ölçek, kuzey, atıf, not, kutu dışına taşmayan etiket. İlk (sayfa sayma)
+    geçişinde karo çekilmez (`PdfKit.isDryRun`).
+- [x] drawRoute: harita altlığı, beyaz kenarlı kalın çizgi, yön okları, Ç/L/B işaretleri, ölçek, kuzey, "© OpenStreetMap katkıcıları"
+  - Not: `ReportManager.drawRoute/drawTrack/segments`; renkler `COLOR_*` sabitleri.
+- [x] Daha büyük harita kutusu
+  - Not: `ROUTE_MAP_H = 480` pt (A4 595x842); ayrıntılar iki sütun (`gridRows`) → aynı sayfaya sığar.
+- [x] Haftalık PDF'e ilk sayfa "Haftalık Güzergah Özeti" (tüm seferler tek haritada, renkli + numaralı açıklama)
+  - Not: `ReportManager.drawWeekOverview` (`route(weekStart)` içinde; `routeSingle` özetsiz).
 - [x] Nokta seyreltme (≥15 m, faz değişimi ve kesinti sınırları korunur)
-  - Not: algoritma `TrackThinner` (domain, testli); PDF'te kullanımı drawRoute adımıyla gelir.
-- [ ] Eski seferler: PDF zaten kayıtlı GPS noktalarından üretildiği için eski seferler de yeni haritayla çıkar (veri değişikliği yok) — doğrula
+  - Not: `TrackThinner` (domain, testli); `segments()` içinde 15 m (özet sayfasında 30 m).
+- [x] Eski seferler: PDF zaten kayıtlı GPS noktalarından üretildiği için eski seferler de yeni haritayla çıkar (veri değişikliği yok) — doğrula
+  - Not: doğrulandı — `route()/routeSingle()` noktaları `locationDao().getValid(tripId)` ile okur; şema/yedek değişmedi.
 - [ ] CI yeşil
 
 ### 2. Ana ekran widget'ı (dal: widget-fotograf, 1'in üstüne)
@@ -32,5 +40,5 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
 - [ ] Yedek data.json'a fotoğraf satırları (eski yedekler hâlâ geri yüklenir)
 
 ### 4. Yayın
-- [ ] version.properties → 1.1.0, README notu
+- [x] version.properties → 1.1.0, README notu (README › "1.1.0 notları"; widget/fotoğraf bitince oraya eklenmeli)
 - [ ] main'e fast-forward + push → Release "Atasoy Sefer 1.1.0 (kararlı)" → uygulama içi güncellemede görünür

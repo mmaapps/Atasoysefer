@@ -20,11 +20,23 @@ seferleri tek dokunuşla kaydeder, ücreti otomatik hesaplar, alınan ödemeleri
 | Kazanç ve ödemeler | Gün / Hafta / Ay. Devreden alacak + bu dönem eklenen − alınan ödemeler = **kalan alacak**. "Ödeme aldım" ile tarih + tutar + not. Haftalık çubuk grafik, limanlara göre sefer sayısı. |
 | Arka plan | Ön plan servisi (konum), kalıcı bildirim (VARDIM / Limandan çıktım / Seferi bitir butonlarıyla), START_STICKY, telefon açılınca / uygulama güncellenince devam, 15 dk'lık WorkManager bekçisi, her GPS noktası anında veritabanına yazılır. İzin ekranında Samsung ve Tecno/HiOS için adım adım rehber. |
 | Harita | osmdroid + OpenStreetMap karoları (bir kez görülen bölge önbellekten internetsiz de görünür). Aktif sefer ve sefer detayında rota + işaretçiler. **Takip ve varış konumu kaydı tamamen GPS ile çalışır, internet gerekmez.** |
-| PDF | Her sayfada renkli uygulama logosu + "Atasoy Sefer" başlığı, altta "www.atasoyyazilim.com" ve "Sayfa x / n". Haftalık sefer raporu (yalnızca gidilen limanlar, devreden/eklenen/alınan/kalan, imza satırları), güzergah PDF'i (her sefer bir sayfa, rota GPS'ten çizilir), aylık özet ve kazanç. `Belgeler/AtasoySefer/Raporlar` klasörüne kaydedilir, WhatsApp ile paylaşılır veya yazdırılır. |
+| PDF | Her sayfada renkli uygulama logosu + "Atasoy Sefer" başlığı, altta "www.atasoyyazilim.com" ve "Sayfa x / n". Haftalık sefer raporu (yalnızca gidilen limanlar, devreden/eklenen/alınan/kalan, imza satırları), güzergah PDF'i (haftalıkta ilk sayfa tüm seferlerin tek haritada özeti; sonra her sefer bir sayfa; rota GPS'ten, gerçek OpenStreetMap haritası üzerine çizilir), aylık özet ve kazanç. `Belgeler/AtasoySefer/Raporlar` klasörüne kaydedilir, WhatsApp ile paylaşılır veya yazdırılır. |
 | Yedek | **Her 30 dakikada** (WorkManager) + sefer bitince / ödeme değişince (1 dk gecikmeli, art arda değişiklikte tek yedek) otomatik yedek. Hep **aynı dosyanın üzerine** yazılır: `Belgeler/AtasoySefer/yedek/AtasoySefer_yedek.zip` (uygulama silinse bile kalır). Yedek sırasında kayıt durmaz (küçük tablolar kısa bir transaction'da, konum noktaları o anki son id'ye kadar sayfa sayfa okunur). Raporlar ve Ayarlar'da "Son yedek: …" göstergesi. Ayarlar › "Yedekten geri yükle" ile geri alınır (geri yüklemeden önce mevcut veri `AtasoySefer_yedek_geri_yukleme_oncesi.zip` dosyasına yazılır). "Yedeği paylaş" ile WhatsApp'tan gönderilebilir. |
 | Çökme kaydı | Uygulama çökerse rapor (hata yığını + cihaz/Android/uygulama sürümü + son günlük satırları) `files/crash/` ve `Belgeler/AtasoySefer/hata_kayitlari/` klasörüne yazılır. Bir sonraki açılışta **"Uygulama beklenmedik şekilde kapandı"** diyaloğu: "Hata raporunu paylaş" / "Kapat". Ayarlar › **Hata kayıtları**: görüntüle, paylaş, sil. Servis/arka plan coroutine'lerinde yakalanan hatalar da (uygulamayı çökertmeden) buraya "Yakalanan hata" olarak yazılır. |
 | Açılış ekranı | Sistem açılış ekranı (core-splashscreen, koyu zemin + simge) ardından 3 sn'lik animasyonlu ekran (simge, amber yükleme halkası, rota noktaları, "Atasoy Sefer" + "www.atasoyyazilim.com"). Bildirimden açılışta 0,8 sn. Başlatma işleri bu sırada arka planda sürer. |
 | Otomatik güncelleme | Uygulama açılışta ve her gün GitHub Releases'ı kontrol eder, yeni sürüm varsa bildirim + "Yeni sürüm var" bandı gösterir, APK'yi indirip kurulumu açar. |
+
+## 1.1.0 notları
+
+- **PDF güzergah haritası:** rota artık gerçek OpenStreetMap altlığı (sokaklar, yer adları, kıyı) üzerine çizilir.
+  Karolar önce uygulama içi haritanın önbelleğinden (`files/osmdroid/tiles/cache.db`) okunur, yoksa internetten
+  indirilip önbelleğe yazılır (harita başına en çok 30 karo). İnternet yoksa ve önbellekte yoksa eski düz çizim yapılır
+  ve haritada "Harita altlığı yüklenemedi (internet yok) — yalnızca GPS izi çizildi" notu çıkar. Çizgi beyaz kenarlı ve
+  kalın, yön okları var; ölçek, kuzey oku ve "© OpenStreetMap katkıcıları" atfı haritada. Haftalık güzergah PDF'inin ilk
+  sayfası "Haftalık Güzergah Özeti" (tüm seferler tek haritada, renkli + numaralı). Uzun rotalar çizim için seyreltilir
+  (≥15 m; faz değişimi ve GPS kesintisi sınırları korunur). Eski seferler de yeni haritayla çıkar (kayıtlı GPS
+  noktalarından üretilir, veri/şema değişikliği yok). Kod: `domain/WebMercator.kt` (testli), `report/MapTiles.kt`,
+  `report/ReportManager.kt`.
 
 ## Kurulum
 
