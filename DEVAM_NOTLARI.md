@@ -25,7 +25,9 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
   - Not: `TrackThinner` (domain, testli); `segments()` içinde 15 m (özet sayfasında 30 m).
 - [x] Eski seferler: PDF zaten kayıtlı GPS noktalarından üretildiği için eski seferler de yeni haritayla çıkar (veri değişikliği yok) — doğrula
   - Not: doğrulandı — `route()/routeSingle()` noktaları `locationDao().getValid(tripId)` ile okur; şema/yedek değişmedi.
-- [ ] CI yeşil
+- [x] CI yeşil
+  - Not: run 47271325631 (debug + testler + imzasız release) yeşil. Cihazda PDF görsel kontrolü henüz yapılmadı
+    (karo çözünürlüğü/PDF boyutu gerçek telefonda denenmeli). Sıradaki iş: 2. widget (dal `widget-fotograf`, bu dalın üstüne).
 
 ### 2. Ana ekran widget'ı (dal: widget-fotograf, 1'in üstüne)
 - [ ] AppWidgetProvider + RemoteViews (yeni bağımlılık yok), koyu premium görünüm, 4x2, yeniden boyutlanır
