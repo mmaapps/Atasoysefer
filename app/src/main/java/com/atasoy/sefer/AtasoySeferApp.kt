@@ -21,6 +21,7 @@ import com.atasoy.sefer.service.Notif
 import com.atasoy.sefer.service.ServiceStarter
 import com.atasoy.sefer.service.Work
 import com.atasoy.sefer.update.UpdateManager
+import com.atasoy.sefer.widget.TripWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -95,6 +96,12 @@ class AtasoySeferApp : Application() {
             Work.scheduleAll(this)
         } catch (e: Exception) {
             AppLog.w("App", "WorkManager", e)
+        }
+        // Ana ekran widget'i: acilista ve aktif sefer / liman listesi her degistiginde yenilenir.
+        try {
+            TripWidget.observe(container)
+        } catch (e: Exception) {
+            AppLog.w("App", "Widget", e)
         }
         // Kurtarma: aktif sefer varsa takip servisi yeniden baslatilir (arka planda yalnizca izin verilen durumda).
         container.appScope.launch { ServiceStarter.ensureRunning(this@AtasoySeferApp) }

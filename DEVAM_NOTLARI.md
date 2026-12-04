@@ -53,7 +53,14 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
     çizilir). Aksiyonlar bildirimle BİREBİR aynı PendingIntent'ler: `Notif.action(ctx, ACTION_*, Notif.REQ_*)`
     (`Notif.action` artık public, istek kodları `REQ_ARRIVE/LEAVE/FINISH` = 11/12/13) → `NotificationActionReceiver`.
     YOLDA: VARDIM; LİMANDA: Limandan çık + Seferi bitir; DÖNÜŞTE: Seferi bitir. Widget'a dokunma → aktif sefer ekranı.
-- [ ] Durum değişince + uygulama açılışında widget yenilenir
+- [x] Durum değişince + uygulama açılışında widget yenilenir
+  - Not: `TripWidget.observe(container)` (`AtasoySeferApp.onCreate`): `combine(trips.active, ports.ports)` →
+    `distinctUntilChangedBy(renderKey)` (sefer id/durum/hedef/saatler + görünen 4 liman). İlk emisyon = açılışta yenileme;
+    her `TripRepository` değişikliği (başlat/VARDIM/çıkış/bitir/geri al/iptal/sil, bildirimden veya uygulamadan) ve
+    geri yükleme Room Flow ile yakalanır; GPS noktaları (km) anahtarı değiştirmediği için widget'ı yormaz. Widget yoksa
+    çizim yapılmaz. Sistem `onUpdate`/boyut değişimi → `TripWidget.refresh` (goAsync + `CrashLog.handler`).
+    Telefon açılışında BootReceiver süreci başlatır → Application.onCreate → widget yenilenir.
+    Cihazda denenmesi gerekenler: Samsung One UI / HiOS başlatıcısında görünüm ve yeniden boyutlama.
 
 ### 3. Konteyner / irsaliye fotoğrafı (dal: widget-fotograf)
 - [ ] Room 1→2 Migration: `trip_photos` tablosu (eski veriler korunur)
