@@ -103,4 +103,15 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
   - Not: widget + fotoğraf README › "1.1.0 notları"na eklendi; AGENTS.md Room v2 notu güncellendi. `widget-fotograf`
     dalı CI'da yeşil (run 47273218177 ve sonrası). Sıradaki: cihazda dene (widget başlatıcıda, kamera/galeri, yedek
     geri yükleme), sonra main'e fast-forward.
-- [ ] main'e fast-forward + push → Release "Atasoy Sefer 1.1.0 (kararlı)" → uygulama içi güncellemede görünür
+- [x] main'e fast-forward + push → Release "Atasoy Sefer 1.1.0 (kararlı)" → uygulama içi güncellemede görünür
+  - Not (Claude): kullanıcı yayın istedi; `widget-fotograf` (harita + widget + fotoğraf, CI yeşil) `main`'e fast-forward
+    edildi ve tek push yapıldı → Actions imzalı APK + Release 1.1.0 üretir. Cihaz testi yapılmadı: ilk geri bildirimde
+    Ayarlar › Hata kayıtları'na bakın.
+  - Cihazda kontrol edilecekler (Codex için): 1.0.x'ten 1.1.0'a güncellemede eski seferler duruyor mu (Room 1→2);
+    widget'tan arka planda/kapalıyken sefer başlatma (Samsung Android 14, Tecno Android 16); kamera dönüşü; haftalık
+    PDF dosya boyutu ve harita okunurluğu.
+
+## Sonraki sürüm için fikirler (kullanıcı henüz seçmedi)
+- Masraf takibi (yakıt, otoyol, köprü, yemek) → kazançta net, PDF'te döküm
+- Varış/çıkış saatini elle düzeltme + otomatik varışa "Yanlış, geri al"
+- README › "Sonraki adımlar" listesindeki diğerleri
