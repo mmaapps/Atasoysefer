@@ -137,7 +137,14 @@ geçen ay karşılaştırması), aylık PDF aynı stilde. Haritayı haftalık PD
     bandı, `dayRow` (gün başlığı ilk satırla aynı sayfada), `row(zebra, colColors)`, `totalRow`, `emptyRow`; sayfa
     taşınca yeni sayfa + başlık tekrarı. `TrFormat.dayHeader` ("Pazartesi 1 Aralık"), `dayRange`, `delta` eklendi;
     `Insights.niceCeil` (+test). Güzergah PDF'leri eski `header()`'ı kullanmaya devam eder (harita yerleşimi bozulmasın).
-- [ ] 3. Haftalık PDF (`ReportManager.weekly`) yeni tasarım
+- [x] 3. Haftalık PDF (`ReportManager.weekly`) yeni tasarım
+  - Not: `ReportManager.weekly`: `brandHeader` + devam sayfalarında `continuationHeader` (`k.onNewPage`), 2 sıra özet
+    kartı (`summaryCards`: sefer sayısı [ücrete dahil olmayan varsa "+N ücrete dahil değil"], toplam km, haftalık kazanç
+    + sefer başı ort., **kalan alacak** amber; yol süresi [gidiş + dönüş, `Trip.driveMs`], limanda bekleme + ort.,
+    devreden, alınan), "Seferler — gün gün" tablosu (`tripTable`: gün başlığı "Pazartesi 1 Aralık · N sefer · km · TL",
+    sütunlar # / Liman [· konteyner no] / Çıkış / Varış / Bekleme / Km / Ücret, toplam satırı amber), "Liman dağılımı"
+    (`portBars`: sefer, yüzde, ort. bekleme), "Hesap" kartı, mevcut imza satırları (zaten vardı; yeni imza alanı
+    eklenmedi). Harita yok. `sum.completedTrips` = eski `allTrips.filter{TAMAMLANDI}` ile aynı küme.
 - [ ] 4. Aylık PDF (`ReportManager.monthly`) yeni tasarım (grafik + liman dağılımı + geçen ay karşılaştırması)
 - [ ] 5. Kazanç ekranı (`ui/screens/EarningsScreen.kt`) premium tasarım + grafikler (hesaplama ana iş parçacığı dışında)
 - [ ] 6. version.properties 1.2.0 + README "1.2.0 notları" + CI yeşil

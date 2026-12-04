@@ -35,6 +35,7 @@ import com.atasoy.sefer.data.counted
 import com.atasoy.sefer.data.totalDistanceM
 import com.atasoy.sefer.data.yolSuresiMs
 import com.atasoy.sefer.domain.TripPhase
+import com.atasoy.sefer.domain.Insights
 import com.atasoy.sefer.domain.TrackThinner
 import com.atasoy.sefer.domain.TripStatus
 import com.atasoy.sefer.domain.WorkDay
@@ -46,6 +47,7 @@ import java.io.FileOutputStream
 import java.time.LocalDate
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 data class ReportFile(val file: File, val savedPath: String?)
 
@@ -176,58 +178,141 @@ class ReportManager(private val ctx: Context, private val c: AppContainer) {
 
     // ---------------- Haftalik ----------------
 
-    suspend fun weekly(weekStart: LocalDate): ReportFile = withContext(Dispatchers.IO) {
-        val s = c.settings.get()
-        val sum = c.earnings.load(weekStart, weekStart.plusDays(7), s.gunBaslangicSaati)
-        val trips = sum.allTrips.filter { it.durum == TripStatus.TAMAMLANDI }.sortedBy { it.baslangicZamani }
-        val name = "Haftalik_Sefer_Raporu_${weekStart}.pdf"
-        val f = render(name) { k ->
-            k.newPage()
-            header(k, "Haftalık Sefer Raporu", TrFormat.weekRange(weekStart), s)
-            val ports = sum.portCounts.map { it.first }
-            k.canvas.drawText(k.ellipsize("Gidilen limanlar: ${if (ports.isEmpty()) "—" else ports.joinToString(", ")}", k.body, k.contentWidth), k.m, k.y + 10f, k.body)
-            k.y += 18f
-            val cols = listOf(
-                PdfKit.Col("#", 22f),
-                PdfKit.Col("Tarih", 62f),
-                PdfKit.Col("Liman", 140f),
-                PdfKit.Col("Çıkış", 50f),
-                PdfKit.Col("Varış", 50f),
-                PdfKit.Col("Bekleme", 70f),
-                PdfKit.Col("Km", 50f, right = true),
-                PdfKit.Col("Ücret", 87f, right = true),
+    /** Surus suresi: gidis (cikis -> varis) + donus (limandan cikis -> bitis), bilinenler toplanir. */
+    private val Trip.driveMs: Long
+        get() {
+            val go = yolSuresiMs ?: 0L
+            val back = if (limanCikisZamani != null && bitisZamani != null) bitisZamani - limanCikisZamani else 0L
+            return go.coerceAtLeast(0L) + back.coerceAtLeast(0L)
+        }
+
+    private fun kmText(m: Double): String = TrFormat.km(m).removeSuffix(" km")
+
+    /** Ilk iki satir ozet karti (haftalik ve aylik ortak). */
+    private fun summaryCards(k: PdfKit, sum: PeriodSummary, earnedLabel: String, periodWord: String) {
+        val completed = sum.completedTrips
+        val excluded = completed.count { !it.counted }
+        val activeDays = sum.days.count { it.trips > 0 }
+        val n = sum.trips.size
+        k.statCards(
+            listOf(
+                PdfStat(
+                    "Sefer sayısı", "$n",
+                    if (excluded > 0) "+$excluded ücrete dahil değil" else "$activeDays gün çalışıldı",
+                    PdfColors.BLUE,
+                ),
+                PdfStat("Toplam km", TrFormat.km(sum.totalDistanceM), "gidiş + liman + dönüş", PdfColors.GREEN),
+                PdfStat(earnedLabel, Money.format(sum.earned), if (n > 0) "sefer başı ort. ${Money.format(sum.earned / n)}" else "sefer yok", PdfColors.AMBER),
+                PdfStat("Kalan alacak", Money.format(sum.remaining), "devreden dahil", PdfColors.AMBER_DARK, highlight = true),
+            ),
+        )
+        val drive = sum.trips.sumOf { it.driveMs }
+        val waits = sum.trips.mapNotNull { it.beklemeMs }
+        k.statCards(
+            listOf(
+                PdfStat("Toplam yol süresi", TrFormat.duration(drive), "gidiş + dönüş", PdfColors.BLUE),
+                PdfStat(
+                    "Limanda bekleme", TrFormat.duration(sum.totalWaitMs),
+                    if (waits.isNotEmpty()) "ort. ${TrFormat.duration(waits.average().toLong())}" else null, PdfColors.MUTED,
+                ),
+                PdfStat("Devreden alacak", Money.format(sum.carriedOver), "önceki dönemlerden", PdfColors.MUTED),
+                PdfStat(
+                    "Bu $periodWord alınan", Money.format(sum.received),
+                    if (sum.payments.isEmpty()) "ödeme yok" else "${sum.payments.size} ödeme", PdfColors.GREEN,
+                ),
+            ),
+            height = 44f,
+        )
+    }
+
+    /** Sefer tablosu, gun gun gruplu (tamamlanan tum seferler; ucrete dahil olmayan "dahil değil"). */
+    private fun tripTable(k: PdfKit, trips: List<Trip>, sum: PeriodSummary, s: AppSettings, emptyText: String) {
+        val cols = listOf(
+            PdfKit.Col("#", 24f),
+            PdfKit.Col("Liman", 165f),
+            PdfKit.Col("Çıkış", 52f),
+            PdfKit.Col("Varış", 52f),
+            PdfKit.Col("Bekleme", 72f),
+            PdfKit.Col("Km", 60f, right = true),
+            PdfKit.Col("Ücret", 106f, right = true),
+        )
+        val table = PdfTable(k, cols)
+        table.header()
+        if (trips.isEmpty()) {
+            table.emptyRow(emptyText)
+            return
+        }
+        var no = 0
+        for ((day, list) in Insights.groupByDay(trips) { WorkDay.dateOf(it.baslangicZamani, s.gunBaslangicSaati) }) {
+            val dayEarned = list.filter { it.counted }.sumOf { it.ucretKurus ?: 0L }
+            table.dayRow(
+                TrFormat.dayHeader(day),
+                "${list.size} sefer · ${TrFormat.km(list.sumOf { it.totalDistanceM })} · ${Money.format(dayEarned)}",
             )
-            k.tableHeader(cols)
-            if (trips.isEmpty()) {
-                k.tableRow(cols, listOf("", "", "Bu hafta tamamlanan sefer yok", "", "", "", "", ""), false)
-            }
-            trips.forEachIndexed { i, t ->
-                val d = WorkDay.dateOf(t.baslangicZamani, s.gunBaslangicSaati)
-                k.tableRow(
-                    cols,
+            list.forEachIndexed { i, t ->
+                no++
+                val port = t.konteynerNo?.let { "${t.hedefAdi} · $it" } ?: t.hedefAdi
+                table.row(
                     listOf(
-                        "${i + 1}",
-                        TrFormat.dayShort(d),
-                        t.hedefAdi,
+                        "$no",
+                        port,
                         TrFormat.time(t.baslangicZamani),
                         TrFormat.time(t.varisZamani),
                         TrFormat.duration(t.beklemeMs),
-                        TrFormat.km(t.totalDistanceM).removeSuffix(" km"),
+                        kmText(t.totalDistanceM),
                         if (t.counted) Money.format(t.ucretKurus ?: 0) else "dahil değil",
                     ),
                     zebra = i % 2 == 1,
+                    colColors = if (t.counted) emptyMap() else mapOf(6 to PdfColors.MUTED),
                 )
             }
-            k.tableRow(
-                cols,
-                listOf("", "", "Toplam · ${trips.size} sefer", "", "", TrFormat.duration(sum.totalWaitMs), TrFormat.km(sum.totalDistanceM).removeSuffix(" km"), Money.format(sum.earned)),
-                zebra = false,
-                bold = true,
-            )
-            k.heading("Liman özeti")
-            if (sum.portCounts.isEmpty()) k.row("—", "")
-            for ((port, n) in sum.portCounts) k.row(port, "$n sefer")
-            accountBlock(k, sum, "hafta")
+        }
+        table.totalRow(
+            listOf(
+                "", "Toplam · ${trips.size} sefer", "", "",
+                TrFormat.duration(sum.totalWaitMs), kmText(sum.totalDistanceM), Money.format(sum.earned),
+            ),
+        )
+    }
+
+    /** Liman dagilimi yatay cubuklari (sefer sayisi, yuzde, ort. bekleme). */
+    private fun portBars(k: PdfKit, sum: PeriodSummary) {
+        val shares = Insights.portShares(sum.portCounts)
+        if (shares.isEmpty()) {
+            k.row("Bu dönemde gidilen liman yok.", "", k.small, k.small)
+            return
+        }
+        val maxN = shares.maxOf { it.trips }.coerceAtLeast(1)
+        val byPort = sum.completedTrips.groupBy { it.hedefAdi.trim().ifEmpty { "—" } }
+        k.hBars(
+            shares.map { p ->
+                val waits = byPort[p.port].orEmpty().mapNotNull { it.beklemeMs }
+                val wait = if (waits.isEmpty()) "" else " · ort. bekleme ${TrFormat.duration(waits.average().toLong())}"
+                PdfBar(p.port, p.trips.toFloat() / maxN, "${p.trips} sefer · %${(p.share * 100).roundToInt()}$wait")
+            },
+            labelW = 140f,
+            rightW = 190f,
+        )
+    }
+
+    suspend fun weekly(weekStart: LocalDate): ReportFile = withContext(Dispatchers.IO) {
+        val s = c.settings.get()
+        val sum = c.earnings.load(weekStart, weekStart.plusDays(7), s.gunBaslangicSaati)
+        val trips = sum.completedTrips
+        val name = "Haftalik_Sefer_Raporu_${weekStart}.pdf"
+        val title = "Haftalık Sefer Raporu"
+        val range = TrFormat.weekRange(weekStart)
+        val f = render(name) { k ->
+            k.newPage()
+            k.brandHeader(title, range, s)
+            k.onNewPage = { k.continuationHeader(title, range) }
+            summaryCards(k, sum, "Haftalık kazanç", "hafta")
+            k.sectionBand("Seferler — gün gün", "${trips.size} sefer · ${TrFormat.km(sum.totalDistanceM)}", keep = 70f)
+            tripTable(k, trips, sum, s, "Bu hafta tamamlanan sefer yok.")
+            k.sectionBand("Liman dağılımı", "yalnızca gidilen limanlar")
+            portBars(k, sum)
+            k.sectionBand("Hesap", "devreden + eklenen − alınan", keep = 110f)
+            k.accountCard(sum, "hafta")
             k.signatureLines("Sürücü imza", "Firma onayı")
         }
         save(f)
