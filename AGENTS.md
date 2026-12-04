@@ -1,5 +1,7 @@
 # AGENTS.md — Atasoy Sefer için notlar (yapay zekâ asistanları)
 
+Devam eden iş ve adım adım durum: `DEVAM_NOTLARI.md` — önce onu okuyun.
+
 - Tek modül `:app`, Kotlin 2.0.21 + Compose (BOM 2024.12.01), AGP 8.7.3, Gradle 8.11.1 (wrapper), JVM 17,
   compileSdk/targetSdk 35, minSdk 26. Sürümler `gradle/libs.versions.toml`'da.
 - DI yok: `AppContainer` (`AtasoySeferApp.kt`) — `context.container` ile erişilir.
