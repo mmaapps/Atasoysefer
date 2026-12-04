@@ -1,5 +1,6 @@
 package com.atasoy.sefer.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -184,4 +185,34 @@ data class AppSettings(
     val otomatikVaris: Boolean = false,
     val otomatikLimanCikis: Boolean = false,
     val sesliUyari: Boolean = true,
+)
+
+/** Fotograf turu ([TripPhoto.kind]). Veritabaninda metin olarak saklanir. */
+object PhotoKind {
+    const val KONTEYNER = "KONTEYNER"
+    const val IRSALIYE = "IRSALIYE"
+    const val DIGER = "DIGER"
+    val ALL = listOf(KONTEYNER, IRSALIYE, DIGER)
+
+    fun label(kind: String): String = when (kind) {
+        KONTEYNER -> "Konteyner"
+        IRSALIYE -> "İrsaliye"
+        else -> "Diğer"
+    }
+}
+
+/**
+ * Konteyner / irsaliye fotografi (sema v2). [path] = filesDir/photos/<tripId>/... (uygulama ici asil kopya),
+ * [mediaStoreUri] = Resimler/AtasoySefer/ aynasi (yoksa null). DIKKAT: alan/tip/varsayilan degisirse
+ * [DbSchema] SQL'i ve yeni bir Migration gerekir (bkz. AppDatabase.MIGRATION_1_2, MigrationSqlTest).
+ */
+@Serializable
+@Entity(tableName = "trip_photos", indices = [Index("tripId")])
+data class TripPhoto(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tripId: Long,
+    val path: String,
+    val mediaStoreUri: String? = null,
+    val createdAt: Long,
+    @ColumnInfo(defaultValue = "KONTEYNER") val kind: String = PhotoKind.KONTEYNER,
 )

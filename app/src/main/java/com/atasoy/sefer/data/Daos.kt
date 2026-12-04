@@ -269,3 +269,39 @@ interface SettingsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(s: AppSettings)
 }
+
+/** Sefer basina fotograf sayisi (liste satirindaki "📷 N"). */
+data class PhotoCount(val tripId: Long, val n: Int)
+
+@Dao
+interface PhotoDao {
+    @Insert
+    suspend fun insert(p: TripPhoto): Long
+
+    @Insert
+    suspend fun insertAll(p: List<TripPhoto>)
+
+    @Query("SELECT * FROM trip_photos WHERE tripId = :tripId ORDER BY createdAt, id")
+    fun observeForTrip(tripId: Long): Flow<List<TripPhoto>>
+
+    @Query("SELECT * FROM trip_photos WHERE tripId = :tripId ORDER BY createdAt, id")
+    suspend fun forTrip(tripId: Long): List<TripPhoto>
+
+    @Query("SELECT * FROM trip_photos WHERE id = :id")
+    suspend fun get(id: Long): TripPhoto?
+
+    @Query("UPDATE trip_photos SET mediaStoreUri = :uri WHERE id = :id")
+    suspend fun setMediaStoreUri(id: Long, uri: String?)
+
+    @Query("DELETE FROM trip_photos WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("SELECT tripId, COUNT(*) AS n FROM trip_photos GROUP BY tripId")
+    fun observeCounts(): Flow<List<PhotoCount>>
+
+    @Query("SELECT * FROM trip_photos ORDER BY id")
+    suspend fun all(): List<TripPhoto>
+
+    @Query("DELETE FROM trip_photos")
+    suspend fun clear()
+}

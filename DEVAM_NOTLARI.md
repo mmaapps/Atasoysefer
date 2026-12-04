@@ -63,7 +63,13 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
     Cihazda denenmesi gerekenler: Samsung One UI / HiOS başlatıcısında görünüm ve yeniden boyutlama.
 
 ### 3. Konteyner / irsaliye fotoğrafı (dal: widget-fotograf)
-- [ ] Room 1→2 Migration: `trip_photos` tablosu (eski veriler korunur)
+- [x] Room 1→2 Migration: `trip_photos` tablosu (eski veriler korunur)
+  - Not: `data/Entities.kt` → `TripPhoto` (id, tripId [index], path, mediaStoreUri?, createdAt, kind TEXT varsayılan
+    'KONTEYNER'; değerler `PhotoKind` KONTEYNER/IRSALIYE/DIGER). `AppDatabase` version = 2, `MIGRATION_1_2`
+    (`addMigrations`), SQL `data/DbSchema.kt`'de. `MigrationSqlTest` CI'da KSP'nin ürettiği
+    `app/schemas/com.atasoy.sefer.data.AppDatabase/2.json` ile SQL'i birebir karşılaştırır (şema dosyaları repoda
+    değil, derlemede üretilir). `PhotoDao` + `data/PhotoRepository.kt` (`forTrip` Flow, `counts`, add/get/delete),
+    `AppContainer.photos`. Sonraki şema değişikliği: version 3 + `MIGRATION_2_3` + `DbSchema`'ya SQL + test.
 - [ ] Aktif sefer + sefer detayında "Fotoğraf çek" / "Galeriden ekle", küçük resimler, tam ekran, silme onayı
 - [ ] filesDir/photos/<tripId>/ + MediaStore Pictures/AtasoySefer/ aynası, JPEG ≤2000px, EXIF yönü doğru
 - [ ] Yedek data.json'a fotoğraf satırları (eski yedekler hâlâ geri yüklenir)

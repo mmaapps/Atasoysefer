@@ -10,6 +10,7 @@ import com.atasoy.sefer.core.CrashLog
 import com.atasoy.sefer.core.Prefs
 import com.atasoy.sefer.data.AppDatabase
 import com.atasoy.sefer.data.EarningsRepository
+import com.atasoy.sefer.data.PhotoRepository
 import com.atasoy.sefer.data.PortRepository
 import com.atasoy.sefer.data.SettingsRepository
 import com.atasoy.sefer.data.TariffRepository
@@ -45,6 +46,7 @@ class AppContainer(val app: Context) {
             override fun onTripFinished(trip: Trip) = Work.scheduleBackupSoon(app)
         },
     )
+    val photos = PhotoRepository(db)
     val backup = BackupManager(app, db, prefs)
     val updates = UpdateManager(app, prefs)
     val reports = ReportManager(app, this)
