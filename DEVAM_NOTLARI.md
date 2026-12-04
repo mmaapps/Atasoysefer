@@ -71,7 +71,17 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
     değil, derlemede üretilir). `PhotoDao` + `data/PhotoRepository.kt` (`forTrip` Flow, `counts`, add/get/delete),
     `AppContainer.photos`. Sonraki şema değişikliği: version 3 + `MIGRATION_2_3` + `DbSchema`'ya SQL + test.
 - [ ] Aktif sefer + sefer detayında "Fotoğraf çek" / "Galeriden ekle", küçük resimler, tam ekran, silme onayı
-- [ ] filesDir/photos/<tripId>/ + MediaStore Pictures/AtasoySefer/ aynası, JPEG ≤2000px, EXIF yönü doğru
+- [x] filesDir/photos/<tripId>/ + MediaStore Pictures/AtasoySefer/ aynası, JPEG ≤2000px, EXIF yönü doğru
+  - Not: `photo/PhotoStore.kt` (`AppContainer.photoStore`). `import(tripId, uri, kind)`: önce sınırlar okunur,
+    `inSampleSize` ile örneklenip uzun kenar ≤2000 px'e indirilir, EXIF yönü (platform `android.media.ExifInterface`)
+    piksellere uygulanır, JPEG %85 → `filesDir/photos/<tripId>/<yyyyMMdd_HHmmss>_<tür>_<ms>.jpg`. `TripPhoto.path`
+    filesDir'e GÖRE göreli ("photos/12/…"); `PhotoStore.file()` mutlak yolu da çözer. Ayna: API 29+ MediaStore
+    `Resimler/AtasoySefer/<yyyy-MM-dd>_<liman>/` (RELATIVE_PATH + IS_PENDING, hata olursa kayıt silinir); API 26–28
+    yalnızca `WRITE_EXTERNAL_STORAGE` (manifest `maxSdkVersion=28`) verilmişse, yoksa ayna atlanır. Ayna hatası
+    fotoğrafı engellemez (AppLog). Silme: uygulama kopyası + satır; galerideki ayna BİLEREK silinmez.
+    Kamera geçici dosyası `cache/camera/` (`file_paths.xml` → `camera`, FileProvider `${applicationId}.fileprovider`).
+    Küçük resim `thumbnail()` (LruCache ~16 MB) ve `full()` örneklemeli çözer, OOM yakalanır. CAMERA izni bilerek
+    YOK (ACTION_IMAGE_CAPTURE için gerekmez; manifest'e eklenirse izin istemek zorunlu olur).
 - [ ] Yedek data.json'a fotoğraf satırları (eski yedekler hâlâ geri yüklenir)
 
 ### 4. Yayın

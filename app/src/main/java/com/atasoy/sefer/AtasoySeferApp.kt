@@ -17,6 +17,7 @@ import com.atasoy.sefer.data.TariffRepository
 import com.atasoy.sefer.data.Trip
 import com.atasoy.sefer.data.TripRepository
 import com.atasoy.sefer.map.MapSetup
+import com.atasoy.sefer.photo.PhotoStore
 import com.atasoy.sefer.report.ReportManager
 import com.atasoy.sefer.service.Notif
 import com.atasoy.sefer.service.ServiceStarter
@@ -47,6 +48,7 @@ class AppContainer(val app: Context) {
         },
     )
     val photos = PhotoRepository(db)
+    val photoStore = PhotoStore(app, photos, trips)
     val backup = BackupManager(app, db, prefs)
     val updates = UpdateManager(app, prefs)
     val reports = ReportManager(app, this)
