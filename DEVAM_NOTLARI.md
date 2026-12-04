@@ -111,6 +111,20 @@ Yayın: dal CI'da yeşil → `main`'e fast-forward → tek push → Release → 
     widget'tan arka planda/kapalıyken sefer başlatma (Samsung Android 14, Tecno Android 16); kamera dönüşü; haftalık
     PDF dosya boyutu ve harita okunurluğu.
 
+## Sürüm 1.2.0 — Haftalık rapor + aylık kazanç yenileme
+
+Dal: `rapor-kazanc-yenileme` (main'den). Kullanıcının seçimi: haftalık PDF "Premium tasarım" (özet kartları, renkli
+tablo başlığı, gün gün gruplama, hesap kartı, "Sayfa x / y"), aylık kazanç ekranı (hero kart, Canvas grafikleri,
+geçen ay karşılaştırması), aylık PDF aynı stilde. Haritayı haftalık PDF'e EKLEME, imza alanı / ücret gizleme EKLEME
+(seçilmedi). Veri/şema değişikliği YOK: her şey mevcut seferlerden/ödemelerden hesaplanır (eski veriler otomatik görünür).
+
+- [ ] 1. domain/Insights.kt: günlük toplamlar, liman sayıları, hafta kovaları, dönem karşılaştırması (saf Kotlin + JUnit4)
+- [ ] 2. report/PdfStyle.kt: ortak PDF stil yardımcıları (marka başlığı, özet kartı, bölüm bandı, renkli tablo + gün satırı, çubuk grafik, yatay çubuk, hesap kartı)
+- [ ] 3. Haftalık PDF (`ReportManager.weekly`) yeni tasarım
+- [ ] 4. Aylık PDF (`ReportManager.monthly`) yeni tasarım (grafik + liman dağılımı + geçen ay karşılaştırması)
+- [ ] 5. Kazanç ekranı (`ui/screens/EarningsScreen.kt`) premium tasarım + grafikler (hesaplama ana iş parçacığı dışında)
+- [ ] 6. version.properties 1.2.0 + README "1.2.0 notları" + CI yeşil
+
 ## Sonraki sürüm için fikirler (kullanıcı henüz seçmedi)
 - Masraf takibi (yakıt, otoyol, köprü, yemek) → kazançta net, PDF'te döküm
 - Varış/çıkış saatini elle düzeltme + otomatik varışa "Yanlış, geri al"
