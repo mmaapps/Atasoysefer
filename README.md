@@ -17,14 +17,31 @@ seferleri tek dokunuşla kaydeder, ücreti otomatik hesaplar, alınan ödemeleri
 | Sefer akışı | YOLDA → LİMANDA (varış) → DÖNÜŞTE ("Limandan çıktım, dönüş": bekleme süresi) → TAMAMLANDI ("Seferi bitir"). Gidiş + dönüş = 1 sefer. Konteyner no ve not eklenebilir. km GPS'ten hesaplanır. |
 | Yanlış kayıtları düzeltme | Aktif seferde **"Yanlış varış — geri al"** (LİMANDA → YOLDA; o varıştan öğrenilen liman konumu da geri alınır, alandan çıkana kadar yaklaşma hatırlatması susar), **"Yanlış çıkış — geri al"** (DÖNÜŞTE → LİMANDA), **"Seferi iptal et"** ve **"Seferi sil"**. Seferler listesinde kaydı sola kaydırarak veya basılı tutarak, sefer detayında "Sefer kaydını sil" ile silme. Ödemeler Kazanç ekranından silinir. Limanlar ekranında öğrenilen konum silinir/sıfırlanır, sonradan eklenen liman silinebilir. Hepsi onay ister ("Bu kaydı silmek istiyor musun? Geri alınamaz."); silmeden sonra ücret sırası ve kazanç yeniden hesaplanır. |
 | Ücret | Varsayılan: dönemdeki 1. ve 2. sefer 510 TL, 3. ve sonrası 1.020 TL. Dönem: Günlük (varsayılan) / Haftalık / Yıllık. Gün başlangıç saati (varsayılan 04:00) gece seferlerini aynı iş gününe sayar. Tarife geçmişi tutulur; eski seferler eski fiyatını korur. Sefer silinince sıra yeniden hesaplanır. Para kuruş (Long) olarak saklanır. |
-| Kazanç ve ödemeler | Gün / Hafta / Ay. Devreden alacak + bu dönem eklenen − alınan ödemeler = **kalan alacak**. "Ödeme aldım" ile tarih + tutar + not. Haftalık çubuk grafik, limanlara göre sefer sayısı. |
+| Kazanç ve ödemeler | Gün / Hafta / Ay. Devreden alacak + bu dönem eklenen − alınan ödemeler = **kalan alacak**. "Ödeme aldım" ile tarih + tutar + not. Büyük kazanç kartı, önceki döneme göre karşılaştırma (▲/▼, %), günlük kazanç grafiği (bugün vurgulu), ay içinde haftalara göre grafik, liman dağılımı. |
 | Arka plan | Ön plan servisi (konum), kalıcı bildirim (VARDIM / Limandan çıktım / Seferi bitir butonlarıyla), START_STICKY, telefon açılınca / uygulama güncellenince devam, 15 dk'lık WorkManager bekçisi, her GPS noktası anında veritabanına yazılır. İzin ekranında Samsung ve Tecno/HiOS için adım adım rehber. |
 | Harita | osmdroid + OpenStreetMap karoları (bir kez görülen bölge önbellekten internetsiz de görünür). Aktif sefer ve sefer detayında rota + işaretçiler. **Takip ve varış konumu kaydı tamamen GPS ile çalışır, internet gerekmez.** |
-| PDF | Her sayfada renkli uygulama logosu + "Atasoy Sefer" başlığı, altta "www.atasoyyazilim.com" ve "Sayfa x / n". Haftalık sefer raporu (yalnızca gidilen limanlar, devreden/eklenen/alınan/kalan, imza satırları), güzergah PDF'i (haftalıkta ilk sayfa tüm seferlerin tek haritada özeti; sonra her sefer bir sayfa; rota GPS'ten, gerçek OpenStreetMap haritası üzerine çizilir), aylık özet ve kazanç. `Belgeler/AtasoySefer/Raporlar` klasörüne kaydedilir, WhatsApp ile paylaşılır veya yazdırılır. |
+| PDF | Her sayfada renkli uygulama logosu + "Atasoy Sefer" başlığı, altta "www.atasoyyazilim.com" ve "Sayfa x / n". Haftalık sefer raporu (özet kartları, gün gün gruplu renkli sefer tablosu, liman dağılımı, hesap kartı: devreden/eklenen/alınan/kalan, imza satırları), güzergah PDF'i (haftalıkta ilk sayfa tüm seferlerin tek haritada özeti; sonra her sefer bir sayfa; rota GPS'ten, gerçek OpenStreetMap haritası üzerine çizilir), aylık özet ve kazanç (özet kartları, geçen aya göre karşılaştırma, günlük kazanç grafiği, haftalar, liman dağılımı, hesap kartı, gün gün sefer tablosu). `Belgeler/AtasoySefer/Raporlar` klasörüne kaydedilir, WhatsApp ile paylaşılır veya yazdırılır. |
 | Yedek | **Her 30 dakikada** (WorkManager) + sefer bitince / ödeme değişince (1 dk gecikmeli, art arda değişiklikte tek yedek) otomatik yedek. Hep **aynı dosyanın üzerine** yazılır: `Belgeler/AtasoySefer/yedek/AtasoySefer_yedek.zip` (uygulama silinse bile kalır). Yedek sırasında kayıt durmaz (küçük tablolar kısa bir transaction'da, konum noktaları o anki son id'ye kadar sayfa sayfa okunur). Raporlar ve Ayarlar'da "Son yedek: …" göstergesi. Ayarlar › "Yedekten geri yükle" ile geri alınır (geri yüklemeden önce mevcut veri `AtasoySefer_yedek_geri_yukleme_oncesi.zip` dosyasına yazılır). "Yedeği paylaş" ile WhatsApp'tan gönderilebilir. |
 | Çökme kaydı | Uygulama çökerse rapor (hata yığını + cihaz/Android/uygulama sürümü + son günlük satırları) `files/crash/` ve `Belgeler/AtasoySefer/hata_kayitlari/` klasörüne yazılır. Bir sonraki açılışta **"Uygulama beklenmedik şekilde kapandı"** diyaloğu: "Hata raporunu paylaş" / "Kapat". Ayarlar › **Hata kayıtları**: görüntüle, paylaş, sil. Servis/arka plan coroutine'lerinde yakalanan hatalar da (uygulamayı çökertmeden) buraya "Yakalanan hata" olarak yazılır. |
 | Açılış ekranı | Sistem açılış ekranı (core-splashscreen, koyu zemin + simge) ardından 3 sn'lik animasyonlu ekran (simge, amber yükleme halkası, rota noktaları, "Atasoy Sefer" + "www.atasoyyazilim.com"). Bildirimden açılışta 0,8 sn. Başlatma işleri bu sırada arka planda sürer. |
 | Otomatik güncelleme | Uygulama açılışta ve her gün GitHub Releases'ı kontrol eder, yeni sürüm varsa bildirim + "Yeni sürüm var" bandı gösterir, APK'yi indirip kurulumu açar. |
+
+## 1.2.0 notları
+
+- **Haftalık sefer raporu (PDF) yeni tasarım:** marka başlığı (logo + Atasoy Sefer + www.atasoyyazilim.com, sağda rapor
+  adı ve tarih aralığı), üstte özet kartları (sefer sayısı, toplam km, haftalık kazanç, **kalan alacak**; ikinci sırada
+  toplam yol süresi, limanda bekleme, devreden, alınan), koyu başlık bandlı renkli tablo, seferler gün gün gruplu
+  ("Pazartesi 1 Aralık · 2 sefer · … km · … TL"), liman dağılımı çubukları, kart şeklinde hesap bloğu. Çok sayfada tablo
+  başlığı ve küçük marka başlığı tekrar edilir; altta "Sayfa x / y". Açık zemin: siyah-beyaz yazıcıda da okunur.
+- **Aylık PDF** aynı stilde + geçen aya göre karşılaştırma (sefer / km / kazanç, ▲▼ ve yüzde), günlük kazanç çubuk
+  grafiği, haftalara göre dağılım, liman dağılımı, gün gün sefer tablosu.
+- **Kazanç ekranı:** büyük kazanç kartı (sefer, km, sefer başı ortalama, vurgulu kalan alacak), önceki gün / hafta / aya
+  göre karşılaştırma (yeşil artış, kırmızı düşüş; önceki dönem boşsa "yeni"), Canvas ile çizilen günlük kazanç grafiği
+  (bugün amber), Ay modunda haftalara göre grafik, renkli liman dağılımı, düzenli ödeme listesi ve "Ödeme aldım".
+  Hesaplar arka planda yapılır (kaydırma akıcı). Yeni grafik kütüphanesi yok.
+- Veri/şema değişikliği yok (Room v2 aynı): eski seferler ve ödemeler yeni tasarımda kendiliğinden görünür.
+  Kod: `domain/Insights.kt` (testli: `InsightsTest`), `report/PdfStyle.kt`, `report/ReportManager.kt`,
+  `ui/screens/EarningsScreen.kt`, `data/EarningsRepository.kt` (`observeView`).
 
 ## 1.1.0 notları
 

@@ -33,5 +33,9 @@ Devam eden iş ve adım adım durum: `DEVAM_NOTLARI.md` — önce onu okuyun.
 - Debug yapı `applicationIdSuffix = ".debug"` ve otomatik güncelleme kapalı (`BuildConfig.AUTO_UPDATE`).
 - Widget: `widget/TripWidget.kt` (RemoteViews; liman → MainActivity extra `widget_start_port_id`, sefer ön planda
   başlar). Fotoğraf: `photo/PhotoStore.kt` (dosyalar) + `data/PhotoRepository.kt` (satırlar) + `ui/screens/TripPhotos.kt`.
+- Kazanç/rapor hesapları: `data/EarningsRepository` (`PeriodSummary`, `observeView` → `EarningsView`, Default dispatcher)
+  + saf `domain/Insights.kt` (günlük toplam, liman, hafta, karşılaştırma). Ücret mantığını tekrar yazmayın.
+  PDF stili (1.2.0): `report/PdfStyle.kt` (`brandHeader`, `statCards`, `sectionBand`, `PdfTable`, `barChart`, `hBars`,
+  `accountCard`); güzergah PDF'leri `ReportManager.header()` kullanır.
 - R8/minify kapalı (bilerek). Kullanıcı arayüzü metinleri Türkçe.
 - Sonraki işler: README › "Sonraki adımlar".
