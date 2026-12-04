@@ -118,7 +118,15 @@ tablo başlığı, gün gün gruplama, hesap kartı, "Sayfa x / y"), aylık kaza
 geçen ay karşılaştırması), aylık PDF aynı stilde. Haritayı haftalık PDF'e EKLEME, imza alanı / ücret gizleme EKLEME
 (seçilmedi). Veri/şema değişikliği YOK: her şey mevcut seferlerden/ödemelerden hesaplanır (eski veriler otomatik görünür).
 
-- [ ] 1. domain/Insights.kt: günlük toplamlar, liman sayıları, hafta kovaları, dönem karşılaştırması (saf Kotlin + JUnit4)
+- [x] 1. domain/Insights.kt: günlük toplamlar, liman sayıları, hafta kovaları, dönem karşılaştırması (saf Kotlin + JUnit4)
+  - Not: `domain/Insights.kt` → `DayTotal`, `PortShare`, `WeekBucket` (Pazartesi başlar, döneme kırpılır), `Delta`
+    (`diff`, `trend` UP/DOWN/SAME, `percent` — önceki 0 ise null), `PeriodTotals`, `PeriodComparison`; `Insights.dailyTotals /
+    portCounts (sayı↓, eşitlikte Türkçe ad) / portShares / weekBuckets / compare / groupByDay / bestDay /
+    averagePerActiveDay`. Testler: `app/src/test/.../InsightsTest.kt` (8 test; yerelde kotlinc-embeddable ile geçti).
+    `data/EarningsRepository.build` artık bunları kullanır (ücret mantığı aynı, tekrar yok): `PeriodSummary`'ye `days`,
+    `weeks`, `completedTrips`, `totals` eklendi (`daily`/`dailyCounts`/`portCounts` korunur). Yeni
+    `EarningsRepository.observeView(start, end, prevStart, h)` → `EarningsView(sum, previous, comparison, ports)`,
+    `flowOn(Dispatchers.Default)` (hesap ana iş parçacığında değil). Kalan: PDF + ekran adımları.
 - [ ] 2. report/PdfStyle.kt: ortak PDF stil yardımcıları (marka başlığı, özet kartı, bölüm bandı, renkli tablo + gün satırı, çubuk grafik, yatay çubuk, hesap kartı)
 - [ ] 3. Haftalık PDF (`ReportManager.weekly`) yeni tasarım
 - [ ] 4. Aylık PDF (`ReportManager.monthly`) yeni tasarım (grafik + liman dağılımı + geçen ay karşılaştırması)

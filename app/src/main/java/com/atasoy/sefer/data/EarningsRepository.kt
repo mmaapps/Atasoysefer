@@ -1,10 +1,19 @@
 package com.atasoy.sefer.data
 
+import com.atasoy.sefer.domain.DayTotal
+import com.atasoy.sefer.domain.Insights
+import com.atasoy.sefer.domain.PeriodComparison
+import com.atasoy.sefer.domain.PeriodTotals
+import com.atasoy.sefer.domain.PortShare
 import com.atasoy.sefer.domain.TripStatus
+import com.atasoy.sefer.domain.WeekBucket
 import com.atasoy.sefer.domain.WorkDay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import java.time.LocalDate
+import kotlin.math.roundToLong
 
 /** Bir donemin (gun / hafta / ay) kazanc ve odeme ozeti. */
 data class PeriodSummary(
@@ -25,11 +34,29 @@ data class PeriodSummary(
     val dailyCounts: List<Pair<LocalDate, Int>>,
     /** Sadece gidilen limanlar, sefer sayisina gore. */
     val portCounts: List<Pair<String, Int>>,
+    /** Donemin her gunu: ucret + sefer sayisi (Insights.dailyTotals). [daily]/[dailyCounts] bundan turetilir. */
+    val days: List<DayTotal> = emptyList(),
+    /** Pazartesi baslayan haftalar (donem sinirina kirpilmis). */
+    val weeks: List<WeekBucket> = emptyList(),
 ) {
     val remaining: Long get() = carriedOver + earned - received
     val totalDistanceM: Double get() = trips.sumOf { it.totalDistanceM }
     val totalWaitMs: Long get() = trips.sumOf { it.beklemeMs ?: 0L }
+
+    /** Tamamlanmis (iptal/silinmis olmayan) seferler, baslangica gore — ucrete dahil olmayanlar da. */
+    val completedTrips: List<Trip> get() = allTrips.filter { it.durum == TripStatus.TAMAMLANDI && !it.silindi }.sortedBy { it.baslangicZamani }
+
+    /** Karsilastirma icin toplamlar (ucrete dahil seferler). */
+    val totals: PeriodTotals get() = PeriodTotals(trips.size, totalDistanceM.roundToLong(), earned)
 }
+
+/** Kazanc ekrani icin hazir hesaplanmis gorunum (ana is parcacigi disinda uretilir). */
+data class EarningsView(
+    val sum: PeriodSummary,
+    val previous: PeriodSummary,
+    val comparison: PeriodComparison,
+    val ports: List<PortShare>,
+)
 
 class EarningsRepository(private val db: AppDatabase, private val onChanged: () -> Unit = {}) {
 
@@ -45,8 +72,17 @@ class EarningsRepository(private val db: AppDatabase, private val onChanged: () 
             db.paymentDao().observeSumBefore(from),
         ) { trips, payments, eb, pb ->
             build(start, endExclusive, from, to, trips, payments, eb - pb, dayStartHour)
-        }
+        }.flowOn(Dispatchers.Default)
     }
+
+    /**
+     * Donem + hemen onceki ayni uzunluktaki donem ([prevStart] .. [start]) ve karsilastirma.
+     * Tum toplama/gruplama Dispatchers.Default'ta yapilir (Compose yalnizca hazir listeyi cizer).
+     */
+    fun observeView(start: LocalDate, endExclusive: LocalDate, prevStart: LocalDate, dayStartHour: Int): Flow<EarningsView> =
+        combine(observe(start, endExclusive, dayStartHour), observe(prevStart, start, dayStartHour)) { cur, prev ->
+            EarningsView(cur, prev, Insights.compare(cur.totals, prev.totals), Insights.portShares(cur.portCounts))
+        }.flowOn(Dispatchers.Default)
 
     suspend fun load(start: LocalDate, endExclusive: LocalDate, dayStartHour: Int): PeriodSummary {
         val (from, to) = range(start, endExclusive, dayStartHour)
@@ -67,13 +103,10 @@ class EarningsRepository(private val db: AppDatabase, private val onChanged: () 
         dayStartHour: Int,
     ): PeriodSummary {
         val counted = all.filter { it.counted }
-        val days = generateSequence(start) { it.plusDays(1) }.takeWhile { it.isBefore(endExclusive) }.toList()
-        val byDay = counted.groupBy { WorkDay.dateOf(it.baslangicZamani, dayStartHour) }
-        val daily = days.map { d -> d to (byDay[d]?.sumOf { it.ucretKurus ?: 0L } ?: 0L) }
-        val dailyCounts = days.map { d -> d to (byDay[d]?.size ?: 0) }
-        val portCounts = all.filter { it.durum == TripStatus.TAMAMLANDI }
-            .groupingBy { it.hedefAdi }.eachCount()
-            .toList().sortedByDescending { it.second }
+        val days = Insights.dailyTotals(start, endExclusive, counted, { WorkDay.dateOf(it.baslangicZamani, dayStartHour) }, { it.ucretKurus ?: 0L })
+        val daily = days.map { it.date to it.kurus }
+        val dailyCounts = days.map { it.date to it.trips }
+        val portCounts = Insights.portCounts(all.filter { it.durum == TripStatus.TAMAMLANDI && !it.silindi }) { it.hedefAdi }
         return PeriodSummary(
             startDate = start,
             endDateExclusive = endExclusive,
@@ -88,6 +121,8 @@ class EarningsRepository(private val db: AppDatabase, private val onChanged: () 
             daily = daily,
             dailyCounts = dailyCounts,
             portCounts = portCounts,
+            days = days,
+            weeks = Insights.weekBuckets(days),
         )
     }
 
