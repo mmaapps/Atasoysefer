@@ -126,4 +126,19 @@ class InsightsTest {
         assertNull(Insights.bestDay(listOf(DayTotal(d(12, 1), 0, 0))))
         assertEquals(0L, Insights.averagePerActiveDay(emptyList()))
     }
+
+    @Test
+    fun niceCeilAxis() {
+        assertEquals(1L, Insights.niceCeil(0))
+        assertEquals(1L, Insights.niceCeil(1))
+        assertEquals(2L, Insights.niceCeil(2))
+        assertEquals(5L, Insights.niceCeil(3))
+        assertEquals(10L, Insights.niceCeil(10))
+        assertEquals(20L, Insights.niceCeil(11))
+        assertEquals(25L, Insights.niceCeil(21))
+        assertEquals(200_000L, Insights.niceCeil(153_000))
+        assertEquals(250_000L, Insights.niceCeil(204_000))
+        assertEquals(500_000L, Insights.niceCeil(408_000))
+        assertEquals(1_000_000L, Insights.niceCeil(510_000))
+    }
 }

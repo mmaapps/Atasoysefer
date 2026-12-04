@@ -114,4 +114,19 @@ object Insights {
         val active = daily.filter { it.trips > 0 }
         return if (active.isEmpty()) 0L else active.sumOf { it.kurus } / active.size
     }
+
+    /**
+     * Grafik ekseni icin "guzel" ust sinir: [v]'den kucuk olmayan 1 / 2 / 2,5 / 5 x 10^n.
+     * ör. 1.530 -> 2.000, 204.000 -> 250.000. v <= 0 ise 1.
+     */
+    fun niceCeil(v: Long): Long {
+        if (v <= 0L) return 1L
+        var p = 1L
+        while (p <= v / 10) p *= 10
+        for (m in longArrayOf(10, 20, 25, 50, 100)) {
+            val c = p * m / 10
+            if (c >= v) return c
+        }
+        return p * 10
+    }
 }

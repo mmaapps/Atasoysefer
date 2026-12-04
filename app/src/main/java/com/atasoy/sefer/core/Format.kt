@@ -1,6 +1,8 @@
 package com.atasoy.sefer.core
 
+import com.atasoy.sefer.domain.Delta
 import com.atasoy.sefer.domain.ISTANBUL
+import com.atasoy.sefer.domain.Trend
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -78,6 +80,27 @@ object TrFormat {
 
     /** "29 Kasım 2026" */
     fun dayMonthYear(d: LocalDate): String = "${d.dayOfMonth} ${AYLAR[d.monthValue - 1]} ${d.year}"
+
+    /** "Pazartesi 1 Aralık" (rapor tablosundaki gün başlığı) */
+    fun dayHeader(d: LocalDate): String = "${GUNLER[d.dayOfWeek.value - 1]} ${d.dayOfMonth} ${AYLAR[d.monthValue - 1]}"
+
+    /** "1–6 Aralık" veya "28 Aralık – 3 Ocak" (dahil iki uç). */
+    fun dayRange(start: LocalDate, endInclusive: LocalDate): String = when {
+        start == endInclusive -> "${start.dayOfMonth} ${AYLAR[start.monthValue - 1]}"
+        start.monthValue == endInclusive.monthValue -> "${start.dayOfMonth}–${endInclusive.dayOfMonth} ${AYLAR[endInclusive.monthValue - 1]}"
+        else -> "${start.dayOfMonth} ${AYLAR[start.monthValue - 1]} – ${endInclusive.dayOfMonth} ${AYLAR[endInclusive.monthValue - 1]}"
+    }
+
+    /**
+     * Karşılaştırma metni: "+3 (%25)", "−1.020 TL (%10)", önceki 0 ise "+3 (yeni)", fark yoksa "aynı".
+     * Yön oku/rengi ayrıca çizilir; [fmt] mutlak farkı biçimler.
+     */
+    fun delta(d: Delta, fmt: (Long) -> String): String {
+        if (d.trend == Trend.SAME) return "aynı"
+        val sign = if (d.diff > 0) "+" else "−"
+        val pct = d.percent?.let { "%${abs(it)}" } ?: "yeni"
+        return "$sign${fmt(abs(d.diff))} ($pct)"
+    }
 
     fun monthYear(d: LocalDate): String = "${AYLAR[d.monthValue - 1]} ${d.year}"
 

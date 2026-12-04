@@ -127,7 +127,16 @@ geçen ay karşılaştırması), aylık PDF aynı stilde. Haritayı haftalık PD
     `weeks`, `completedTrips`, `totals` eklendi (`daily`/`dailyCounts`/`portCounts` korunur). Yeni
     `EarningsRepository.observeView(start, end, prevStart, h)` → `EarningsView(sum, previous, comparison, ports)`,
     `flowOn(Dispatchers.Default)` (hesap ana iş parçacığında değil). Kalan: PDF + ekran adımları.
-- [ ] 2. report/PdfStyle.kt: ortak PDF stil yardımcıları (marka başlığı, özet kartı, bölüm bandı, renkli tablo + gün satırı, çubuk grafik, yatay çubuk, hesap kartı)
+- [x] 2. report/PdfStyle.kt: ortak PDF stil yardımcıları (marka başlığı, özet kartı, bölüm bandı, renkli tablo + gün satırı, çubuk grafik, yatay çubuk, hesap kartı)
+  - Not: `report/PdfStyle.kt` — `PdfColors` (yazdırılabilir açık palet; amber/yeşil/kırmızı gri tonda da ayrışır),
+    `PdfKit` uzantıları: `brandHeader` (logo + Atasoy Sefer + web, sağda başlık/dönem, amber çizgi, sürücü/plaka şeridi),
+    `continuationHeader` (devam sayfaları; `k.onNewPage`'e bağlanır), `sectionBand(title, right, keep)` (yalnız başlık
+    sayfa sonunda kalmaz), `statCards(List<PdfStat>)`, `comparisonCards(List<PdfCompare>)` + `trendMark` (▲ yeşil /
+    ▼ kırmızı / — gri, Path ile; yazı tipi okuna güvenilmez), `barChart` (eksen `Insights.niceCeil`), `hBars(List<PdfBar>)`,
+    `accountCard(sum, "hafta"/"ay")` (en çok 20 ödeme satırı + "… ve N ödeme daha"). `PdfTable(k, cols)`: koyu başlık
+    bandı, `dayRow` (gün başlığı ilk satırla aynı sayfada), `row(zebra, colColors)`, `totalRow`, `emptyRow`; sayfa
+    taşınca yeni sayfa + başlık tekrarı. `TrFormat.dayHeader` ("Pazartesi 1 Aralık"), `dayRange`, `delta` eklendi;
+    `Insights.niceCeil` (+test). Güzergah PDF'leri eski `header()`'ı kullanmaya devam eder (harita yerleşimi bozulmasın).
 - [ ] 3. Haftalık PDF (`ReportManager.weekly`) yeni tasarım
 - [ ] 4. Aylık PDF (`ReportManager.monthly`) yeni tasarım (grafik + liman dağılımı + geçen ay karşılaştırması)
 - [ ] 5. Kazanç ekranı (`ui/screens/EarningsScreen.kt`) premium tasarım + grafikler (hesaplama ana iş parçacığı dışında)
