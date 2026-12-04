@@ -46,7 +46,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.time.LocalDate
 import kotlin.math.hypot
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 data class ReportFile(val file: File, val savedPath: String?)
@@ -160,20 +159,6 @@ class ReportManager(private val ctx: Context, private val c: AppContainer) {
         k.box(k.m, k.y, k.contentWidth, 22f)
         k.canvas.drawText(info, k.m + 8, k.y + 14.5f, k.bodyBold)
         k.y += 28f
-    }
-
-    private fun accountBlock(k: PdfKit, sum: PeriodSummary, periodWord: String) {
-        k.heading("Hesap")
-        k.row("Devreden alacak (önceki dönemlerden)", Money.format(sum.carriedOver, true))
-        k.row("+ Bu $periodWord eklenen (${sum.trips.size} sefer)", Money.format(sum.earned, true))
-        k.row("− Bu $periodWord alınan ödemeler", Money.format(sum.received, true))
-        for (p in sum.payments) {
-            k.row("      ${TrFormat.date(p.zaman)}${p.aciklama?.let { " · $it" } ?: ""}", Money.format(p.tutarKurus, true), k.small, k.body)
-        }
-        k.ensure(24f)
-        k.y += 4f
-        k.canvas.drawLine(k.m, k.y, k.w - k.m, k.y, k.strongLine)
-        k.row("= Kalan alacak", Money.format(sum.remaining, true), k.bodyBold, k.h2)
     }
 
     // ---------------- Haftalik ----------------
@@ -718,106 +703,72 @@ class ReportManager(private val ctx: Context, private val c: AppContainer) {
 
     suspend fun monthly(monthStart: LocalDate): ReportFile = withContext(Dispatchers.IO) {
         val s = c.settings.get()
+        val h = s.gunBaslangicSaati
         val start = monthStart.withDayOfMonth(1)
-        val sum = c.earnings.load(start, start.plusMonths(1), s.gunBaslangicSaati)
+        val sum = c.earnings.load(start, start.plusMonths(1), h)
+        val prevStart = start.minusMonths(1)
+        val prev = c.earnings.load(prevStart, start, h)
+        val cmp = Insights.compare(sum.totals, prev.totals)
+        val trips = sum.completedTrips
+        val title = "Aylık Özet ve Kazanç"
+        val range = TrFormat.monthYear(start)
         val f = render("Aylik_Ozet_${start.year}-${start.monthValue.toString().padStart(2, '0')}.pdf") { k ->
             k.newPage()
-            header(k, "Aylık Özet ve Kazanç", TrFormat.monthYear(start), s)
-            // Ozet kutulari 2 x 4
-            val cells = listOf(
-                "Toplam sefer" to "${sum.trips.size}",
-                "Toplam km" to TrFormat.km(sum.totalDistanceM),
-                "Limanda bekleme" to TrFormat.duration(sum.totalWaitMs),
-                "Bu ay kazanç" to Money.format(sum.earned),
-                "Devreden alacak" to Money.format(sum.carriedOver),
-                "Bu ay alınan" to Money.format(sum.received),
-                "Kalan alacak" to Money.format(sum.remaining),
-                "Sefer başı ort." to if (sum.trips.isEmpty()) "—" else Money.format(sum.earned / sum.trips.size),
-            )
-            val cw = (k.contentWidth - 3 * 8f) / 4
-            for (r in 0 until 2) {
-                for (col in 0 until 4) {
-                    val (label, value) = cells[r * 4 + col]
-                    val x = k.m + col * (cw + 8f)
-                    k.box(x, k.y, cw, 42f)
-                    k.canvas.drawText(label, x + 8, k.y + 15f, k.small)
-                    k.canvas.drawText(k.ellipsize(value, k.h2, cw - 12), x + 8, k.y + 33f, k.h2)
-                }
-                k.y += 50f
-            }
-            // Gunluk cubuk grafik
-            k.heading("Günlük kazanç")
-            val chartH = 110f
-            k.ensure(chartH + 20f)
-            val top = k.y
-            val maxV = max(sum.daily.maxOfOrNull { it.second } ?: 0L, 1L)
-            val n = sum.daily.size
-            val bw = k.contentWidth / n
-            val bar = Paint().apply { color = 0xFFE5A000.toInt() }
-            sum.daily.forEachIndexed { i, (d, v) ->
-                val bh = (v.toFloat() / maxV) * (chartH - 16f)
-                val x = k.m + i * bw
-                if (v > 0) k.canvas.drawRect(x + bw * 0.15f, top + chartH - bh, x + bw * 0.85f, top + chartH, bar)
-                if (d.dayOfMonth == 1 || d.dayOfMonth % 5 == 0) k.canvas.drawText("${d.dayOfMonth}", x + bw * 0.2f, top + chartH + 10f, k.small)
-            }
-            k.canvas.drawLine(k.m, top + chartH, k.w - k.m, top + chartH, k.line)
-            k.canvas.drawText("En yüksek: ${Money.format(maxV)}", k.m, top + 8f, k.small)
-            k.y = top + chartH + 16f
+            k.brandHeader(title, range, s)
+            k.onNewPage = { k.continuationHeader(title, range) }
+            summaryCards(k, sum, "Aylık kazanç", "ay")
 
-            // Gunluk tablo
-            k.heading("Günlük döküm")
-            val cols = listOf(
-                PdfKit.Col("Tarih", 110f),
-                PdfKit.Col("Sefer", 60f, right = true),
-                PdfKit.Col("Km", 100f, right = true),
-                PdfKit.Col("Bekleme", 120f, right = true),
-                PdfKit.Col("Ücret", 141f, right = true),
+            // Gecen ay karsilastirmasi
+            k.sectionBand("Geçen aya göre", "${TrFormat.monthYear(prevStart)}: ${prev.trips.size} sefer · ${TrFormat.km(prev.totalDistanceM)} · ${Money.format(prev.earned)}", keep = 54f)
+            k.comparisonCards(
+                listOf(
+                    PdfCompare("Sefer", "${sum.trips.size}", cmp.trips, TrFormat.delta(cmp.trips) { "$it" }),
+                    PdfCompare("Km", TrFormat.km(sum.totalDistanceM), cmp.distanceM, TrFormat.delta(cmp.distanceM) { TrFormat.km(it.toDouble()) }),
+                    PdfCompare("Kazanç", Money.format(sum.earned), cmp.kurus, TrFormat.delta(cmp.kurus) { Money.format(it) }),
+                ),
             )
-            k.tableHeader(cols)
-            val s2 = s.gunBaslangicSaati
-            val byDay = sum.trips.groupBy { WorkDay.dateOf(it.baslangicZamani, s2) }
-            var zebra = false
-            for ((d, list) in byDay.toSortedMap()) {
-                k.tableRow(
-                    cols,
-                    listOf(
-                        TrFormat.dayShort(d),
-                        "${list.size}",
-                        TrFormat.km(list.sumOf { it.totalDistanceM }),
-                        TrFormat.duration(list.sumOf { it.beklemeMs ?: 0L }),
-                        Money.format(list.sumOf { it.ucretKurus ?: 0L }),
-                    ),
-                    zebra,
-                )
-                zebra = !zebra
-            }
-            if (byDay.isEmpty()) k.tableRow(cols, listOf("Bu ay sefer yok", "", "", "", ""), false)
 
-            // Liman dagilimi
-            k.heading("Liman dağılımı (sadece gidilenler)")
-            val pc = listOf(
-                PdfKit.Col("Liman", 230f),
-                PdfKit.Col("Sefer", 80f, right = true),
-                PdfKit.Col("Ort. bekleme", 110f, right = true),
-                PdfKit.Col("Ort. yol", 111f, right = true),
+            // Gunluk kazanc grafigi
+            val best = Insights.bestDay(sum.days)
+            k.sectionBand(
+                "Günlük kazanç",
+                best?.let { "En yüksek: ${TrFormat.dayMonthYear(it.date)} · ${Money.format(it.kurus)} · seferli gün ort. ${Money.format(Insights.averagePerActiveDay(sum.days))}" } ?: "Bu ay kazanç yok",
+                keep = 150f,
             )
-            k.tableHeader(pc)
-            val byPort = sum.trips.groupBy { it.hedefAdi }.toList().sortedByDescending { it.second.size }
-            byPort.forEachIndexed { i, (port, list) ->
-                val waits = list.mapNotNull { it.beklemeMs }
-                val roads = list.mapNotNull { it.yolSuresiMs }
-                k.tableRow(
-                    pc,
-                    listOf(
-                        port, "${list.size}",
-                        if (waits.isEmpty()) "—" else TrFormat.duration(waits.average().toLong()),
-                        if (roads.isEmpty()) "—" else TrFormat.duration(roads.average().toLong()),
-                    ),
-                    i % 2 == 1,
+            val bestIdx = best?.let { b -> sum.days.indexOfFirst { it.date == b.date } }
+            k.barChart(
+                values = sum.days.map { it.kurus },
+                labels = sum.days.map { "${it.date.dayOfMonth}" },
+                chartH = 120f,
+                highlight = setOfNotNull(bestIdx),
+            )
+
+            // Haftalara gore
+            if (sum.weeks.isNotEmpty()) {
+                k.sectionBand("Haftalara göre", "Pazartesi başlayan haftalar")
+                val maxW = sum.weeks.maxOf { it.kurus }.coerceAtLeast(1L)
+                k.hBars(
+                    sum.weeks.map { wk ->
+                        PdfBar(
+                            "${wk.index + 1}. hafta · ${TrFormat.dayRange(wk.start, wk.end)}",
+                            wk.kurus.toFloat() / maxW,
+                            "${wk.trips} sefer · ${Money.format(wk.kurus)}",
+                            PdfColors.BLUE,
+                        )
+                    },
+                    labelW = 140f,
+                    rightW = 130f,
                 )
             }
-            if (byPort.isEmpty()) k.tableRow(pc, listOf("—", "", "", ""), false)
-            accountBlock(k, sum, "ay")
+
+            k.sectionBand("Liman dağılımı", "yalnızca gidilen limanlar")
+            portBars(k, sum)
+
+            k.sectionBand("Hesap", "devreden + eklenen − alınan", keep = 110f)
+            k.accountCard(sum, "ay")
+
+            k.sectionBand("Seferler — gün gün", "${trips.size} sefer · ${TrFormat.km(sum.totalDistanceM)}", keep = 70f)
+            tripTable(k, trips, sum, s, "Bu ay tamamlanan sefer yok.")
             k.signatureLines("Sürücü imza", "Firma onayı")
         }
         save(f)

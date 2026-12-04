@@ -145,7 +145,13 @@ geçen ay karşılaştırması), aylık PDF aynı stilde. Haritayı haftalık PD
     sütunlar # / Liman [· konteyner no] / Çıkış / Varış / Bekleme / Km / Ücret, toplam satırı amber), "Liman dağılımı"
     (`portBars`: sefer, yüzde, ort. bekleme), "Hesap" kartı, mevcut imza satırları (zaten vardı; yeni imza alanı
     eklenmedi). Harita yok. `sum.completedTrips` = eski `allTrips.filter{TAMAMLANDI}` ile aynı küme.
-- [ ] 4. Aylık PDF (`ReportManager.monthly`) yeni tasarım (grafik + liman dağılımı + geçen ay karşılaştırması)
+- [x] 4. Aylık PDF (`ReportManager.monthly`) yeni tasarım (grafik + liman dağılımı + geçen ay karşılaştırması)
+  - Not: `ReportManager.monthly`: aynı başlık + özet kartları; "Geçen aya göre" (önceki ay `c.earnings.load` ile,
+    `Insights.compare` → `comparisonCards`: sefer / km / kazanç, ▲▼ + `TrFormat.delta` "+3 (%25)" / önceki 0 → "yeni");
+    "Günlük kazanç" çubuk grafiği (`barChart`, ayın tüm günleri, en yüksek gün koyu amber, bant sağında en yüksek gün +
+    seferli gün ortalaması); "Haftalara göre" (`sum.weeks`, mavi yatay çubuk); liman dağılımı; hesap kartı; en sonda gün
+    gün sefer tablosu + imza satırları (eskiden vardı). Eski "Günlük döküm" ve liman tablosu kaldırıldı (bilgileri gün
+    başlıklarında ve liman çubuklarında). Kullanılmayan `accountBlock` silindi; `header()` güzergah PDF'leri için duruyor.
 - [ ] 5. Kazanç ekranı (`ui/screens/EarningsScreen.kt`) premium tasarım + grafikler (hesaplama ana iş parçacığı dışında)
 - [ ] 6. version.properties 1.2.0 + README "1.2.0 notları" + CI yeşil
 
