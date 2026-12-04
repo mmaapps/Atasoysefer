@@ -168,7 +168,7 @@ fun PdfKit.statCards(stats: List<PdfStat>, perRow: Int = 4, height: Float = 52f)
             fillRect(l + 1f, t + 8f, l + 4f, b - 8f, st.accent, 1.5f)
             canvas.drawText(ellipsize(st.label, labelP, cw - 16f), l + 10f, t + 14f, labelP)
             val vp = PdfKit.paint(if (height >= 48f) 14f else 12f, bold = true, color = if (st.highlight) PdfColors.AMBER_DARK else PdfColors.INK)
-            canvas.drawText(ellipsize(st.value, vp, cw - 16f), l + 10f, t + if (height >= 48f) 32f else 29f, vp)
+            canvas.drawText(ellipsize(st.value, vp, cw - 16f), l + 10f, t + if (height >= 48f) 32f else 27f, vp)
             st.sub?.let { canvas.drawText(ellipsize(it, subP, cw - 16f), l + 10f, b - 7f, subP) }
         }
         y += height + gap

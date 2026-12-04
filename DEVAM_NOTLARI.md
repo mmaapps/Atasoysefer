@@ -152,7 +152,17 @@ geçen ay karşılaştırması), aylık PDF aynı stilde. Haritayı haftalık PD
     seferli gün ortalaması); "Haftalara göre" (`sum.weeks`, mavi yatay çubuk); liman dağılımı; hesap kartı; en sonda gün
     gün sefer tablosu + imza satırları (eskiden vardı). Eski "Günlük döküm" ve liman tablosu kaldırıldı (bilgileri gün
     başlıklarında ve liman çubuklarında). Kullanılmayan `accountBlock` silindi; `header()` güzergah PDF'leri için duruyor.
-- [ ] 5. Kazanç ekranı (`ui/screens/EarningsScreen.kt`) premium tasarım + grafikler (hesaplama ana iş parçacığı dışında)
+- [x] 5. Kazanç ekranı (`ui/screens/EarningsScreen.kt`) premium tasarım + grafikler (hesaplama ana iş parçacığı dışında)
+  - Not: Veri `c.earnings.observeView(start, end, prevStart, h)` (Default dispatcher); dönem değişirken aynı moddaki son
+    görünüm gösterilir (boş ekran/zıplama yok). Gün / Hafta / Ay korunur, hepsi aynı stil. Bileşenler: `HeroCard`
+    (amber degrade, dönem kazancı 38sp, sefer / km / sefer başı ort. çipleri, **Kalan alacak** amber kutu; Gün modunda
+    seferler listesi), `ComparisonCard` + `DeltaTile` (önceki gün/hafta/ay; ▲ yeşil ▼ kırmızı — gri, `TrFormat.delta`,
+    önceki 0 → "yeni"), `DailyChartCard` + `BarChartCanvas` (Compose Canvas + `rememberTextMeasurer`; bugün amber + nokta,
+    hafta modunda gün adları + tutarlar, ay modunda 1/5/10/…/son gün etiketi; eksen üst sınırı `Insights.niceCeil`; dönem
+    değişince 450 ms büyüme animasyonu), `WeeksCard` (yalnız Ay modunda, haftalar mavi, içinde bulunulan hafta amber),
+    `PortsCard` (renkli yatay çubuklar, sefer + %), `AccountCard`, `PaymentsCard` (tarih + not + yeşil tutar + sil,
+    "Ödeme aldım" korundu). Eski hata düzeltildi: grafikte "bugün" artık gün başlangıç saatiyle hesaplanıyor.
+    CI: run 47278252441 yeşil. Cihazda denenmeli: küçük ekranda (Tecno) üç karşılaştırma kutusunun sığması.
 - [ ] 6. version.properties 1.2.0 + README "1.2.0 notları" + CI yeşil
 
 ## Sonraki sürüm için fikirler (kullanıcı henüz seçmedi)
