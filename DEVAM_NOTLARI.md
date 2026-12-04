@@ -174,3 +174,9 @@ geçen ay karşılaştırması), aylık PDF aynı stilde. Haritayı haftalık PD
 - Masraf takibi (yakıt, otoyol, köprü, yemek) → kazançta net, PDF'te döküm
 - Varış/çıkış saatini elle düzeltme + otomatik varışa "Yanlış, geri al"
 - README › "Sonraki adımlar" listesindeki diğerleri
+
+### 1.2.0 yayını
+- [x] Kullanıcı yayını istedi: `rapor-kazanc-yenileme` (CI yeşil) `main`'e fast-forward edildi, tek push → Release 1.2.0.
+  - Açık konular: PDF'lerdeki mevcut "Sürücü imza / Firma onayı" satırları korundu; aylık PDF'te eski "Günlük döküm"
+    ve liman başına ortalama yol süresi tablosu kaldırıldı (içerik gün başlıklarına ve liman çubuklarına taşındı).
+  - Cihazda bakılacaklar: Tecno küçük ekranda kıyas kutuları, uzun aylarda çok sayfalı PDF düzeni.
