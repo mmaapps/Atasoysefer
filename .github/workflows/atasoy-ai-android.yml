@@ -1,0 +1,41 @@
+name: Atasoy AI APK
+on:
+  push:
+    branches: [atasoy-ai-android-1.0.1]
+    paths:
+      - 'AtasoyAI/**'
+      - '.github/workflows/atasoy-ai-android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: AtasoyAI
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: |
+          mkdir -p /tmp/atasoy-ai-tests
+          javac -d /tmp/atasoy-ai-tests app/src/main/java/com/atasoyyazilim/ai/SseReader.java tests/SseReaderTest.java
+          java -cp /tmp/atasoy-ai-tests com.atasoyyazilim.ai.SseReaderTest
+      - run: gradle --no-daemon :app:lintDebug :app:assembleDebug
+      - run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Atasoy-AI-1.0.1.apk
+          sha256sum Atasoy-AI-1.0.1.apk > SHA256SUMS
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Atasoy-AI-1.0.1.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atasoy-AI-1.0.1
+          path: |
+            AtasoyAI/Atasoy-AI-1.0.1.apk
+            AtasoyAI/SHA256SUMS
