@@ -8,11 +8,12 @@ final class NvidiaClient {
  static final String MODEL="nvidia/nemotron-3-ultra-550b-a55b";
  static final String ENDPOINT="https://integrate.api.nvidia.com/v1/chat/completions";
  interface Listener {void update(String reasoning, String content);}
- private volatile HttpsURLConnection connection;
- private volatile boolean canceled;
+ volatile HttpsURLConnection connection;
+ volatile boolean canceled;
  void cancel(){canceled=true; HttpsURLConnection c=connection;if(c!=null)c.disconnect();}
- String chat(String key,JSONArray messages,boolean thinking,Listener listener) throws Exception {
-  JSONObject body=new JSONObject().put("model",MODEL).put("messages",messages).put("stream",true).put("max_tokens",16384).put("temperature",1.0).put("top_p",0.95).put("chat_template_kwargs",new JSONObject().put("enable_thinking",thinking));
+ String chat(String key,String model,JSONArray messages,boolean thinking,Listener listener) throws Exception {
+  JSONObject body=new JSONObject().put("model",model).put("messages",messages).put("stream",true).put("max_tokens",16384).put("temperature",1.0).put("top_p",0.95);
+  if(model.startsWith("nvidia/nemotron-"))body.put("chat_template_kwargs",new JSONObject().put("enable_thinking",thinking));
   HttpsURLConnection c=(HttpsURLConnection)new URL(ENDPOINT).openConnection();connection=c;
   try {
    if(canceled)throw new IOException("İptal edildi");

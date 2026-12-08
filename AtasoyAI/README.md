@@ -1,3 +1,2 @@
-# Atasoy AI 1.0.1
-Bağımsız Android uygulaması. Android 8+; NVIDIA Nemotron 3 Ultra API. Kendi sunucusu gerekmez; internet ve kişisel NVIDIA API anahtarı gerekir. Anahtarı APK açıldıktan sonra Ayarlar ekranından girin. Anahtar kaynak koduna yazılmaz. Sohbet geçmişi cihazda tutulur.
-Derleme: JDK 17, Gradle 8.9, Android SDK 35; bu klasörde gradle :app:assembleDebug. APK GitHub Actions artifact olarak yüklenir. Debug imza, üretim imzası değildir.
+# Atasoy AI 2.0.0
+NVIDIA API: Ultra, MiniMax (kişisel araştırma/geliştirme), Super VL, Cosmos. Otomatik veya elle seçim. Görsel girdi ve metinden resim/video; proje JSON doğrulanarak ZIP dışa aktarılır, kod çalıştırılmaz. API kotası ve erişimi NVIDIA'ya bağlı. Kimi programatik önizleme kapalı; eklenmedi. GitHub/AtasoyHub ajanı ve APK derleme aracı uygulama içinden henüz yok. API anahtarı kaynak kodunda yok.

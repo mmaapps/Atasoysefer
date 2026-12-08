@@ -30,16 +30,18 @@ jobs:
           mkdir -p /tmp/atasoy-ai-tests
           javac -d /tmp/atasoy-ai-tests app/src/main/java/com/atasoyyazilim/ai/SseReader.java tests/SseReaderTest.java
           java -cp /tmp/atasoy-ai-tests com.atasoyyazilim.ai.SseReaderTest
+          javac -d /tmp/atasoy-ai-tests app/src/main/java/com/atasoyyazilim/ai/ModelRouter.java app/src/main/java/com/atasoyyazilim/ai/ProjectZip.java tests/StudioTest.java
+          java -cp /tmp/atasoy-ai-tests com.atasoyyazilim.ai.StudioTest
       - run: gradle --no-daemon :app:lintDebug :app:assembleDebug
       - run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Atasoy-AI-1.0.1.apk
-          sha256sum Atasoy-AI-1.0.1.apk > SHA256SUMS
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Atasoy-AI-1.0.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Atasoy-AI-2.0.0.apk
+          sha256sum Atasoy-AI-2.0.0.apk > SHA256SUMS
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Atasoy-AI-2.0.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Atasoy-AI-1.0.1
+          name: Atasoy-AI-2.0.0
           path: |
-            AtasoyAI/Atasoy-AI-1.0.1.apk
+            AtasoyAI/Atasoy-AI-2.0.0.apk
             AtasoyAI/SHA256SUMS
       - name: Export public Android signing tool for private offline packaging
         run: |
