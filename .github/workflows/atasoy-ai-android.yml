@@ -41,3 +41,13 @@ jobs:
           path: |
             AtasoyAI/Atasoy-AI-1.0.1.apk
             AtasoyAI/SHA256SUMS
+      - name: Export public Android signing tool for private offline packaging
+        run: |
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" /tmp/atasoy-apksigner.jar
+          cp "$ANDROID_HOME/build-tools/35.0.0/zipalign" /tmp/atasoy-zipalign
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-local-signing-tools
+          path: |
+            /tmp/atasoy-apksigner.jar
+            /tmp/atasoy-zipalign
