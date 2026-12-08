@@ -18,7 +18,18 @@ public class MainActivity extends Activity {
  private GradientDrawable bg(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
  private TextView label(String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);return v;}
  private Button button(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(GREEN);return b;}
- @Override public void onCreate(Bundle state){super.onCreate(state);vault=new KeyVault(this);thinking=getPreferences(0).getBoolean("thinking",true);try{history=new JSONArray(getPreferences(0).getString("history","[]"));}catch(Exception ignored){} build();render();if(history.length()==0)status.setText("Başlamak için ayarlardan NVIDIA API anahtarını gir.");}
+ @Override public void onCreate(Bundle state){super.onCreate(state);vault=new KeyVault(this);provisionPersonalKey();thinking=getPreferences(0).getBoolean("thinking",true);try{history=new JSONArray(getPreferences(0).getString("history","[]"));}catch(Exception ignored){} build();render();if(history.length()==0)status.setText("Başlamak için ayarlardan NVIDIA API anahtarını gir.");}
+ private void provisionPersonalKey(){
+  if(getPreferences(0).getBoolean("personal_key_imported",false))return;
+  try(java.io.InputStream in=getAssets().open("personal.key")){
+   java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+   byte[] buf=new byte[256];int n;while((n=in.read(buf))!=-1){if(out.size()+n>512)return;out.write(buf,0,n);}
+   String key=out.toString("UTF-8").trim();
+   if(!key.startsWith("nvapi-")||key.length()<15||key.matches(".*\\s.*"))return;
+   if(vault.get().isEmpty())vault.save(key);
+   getPreferences(0).edit().putBoolean("personal_key_imported",true).commit();
+  }catch(Exception ignored){ /* No personal asset in public builds. */ }
+ }
  private void build(){
   getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);root.setPadding(dp(16),dp(10),dp(16),dp(10));setContentView(root);
