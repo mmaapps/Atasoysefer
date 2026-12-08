@@ -11,7 +11,7 @@ final class ModelRouter {
   if(image)return 3;
   String s=normalize(prompt);
   boolean action=matches(s,"\\b(olustur|uret|yap|ciz|tasarla|hazirla|goster|create|generate|draw|design)\\w*");
-  boolean visual=matches(s,"\\b(resim|gorsel|foto(graf)?|logo|afis|poster|illustrasyon|mockup|maket|image|picture)\\w*")||matches(s,"\\b(ekran|arayuz|ui|uygulama)\\s+(tasarim|tasarla)\\w*");
+  boolean visual=matches(s,"\\b(resim|gorsel|foto(graf)?|logo|afis|poster|illustrasyon|mockup|maket|image|picture)\\w*")||matches(s,"\\b(ekran|arayuz|ui|uygulama)\\w*\\s+(tasarim|tasarla)\\w*");
   boolean video=matches(s,"\\b(video|animasyon|klip)\\w*");
   boolean explanation=matches(s,"\\b(nasil|nedir|neden|anlat|acikla|ornek kod|kodunu|kod yaz|prompt yaz|prompt ver|prompt hazirla)\\w*");
   boolean code=matches(s,"\\b(kod|kotlin|python|javascript|java|html|css|typescript|programlama)\\w*");
